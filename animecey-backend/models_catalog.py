@@ -81,6 +81,8 @@ class AnimeSeason(Base):
     label: Mapped[str] = mapped_column(String(255), nullable=False)
     # saison | saga | film | oav | special | autre
     kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Nom choisi à la main (ou récupéré chez TMDB) : s'affiche à la place du libellé d'origine. NULL = libellé d'origine.
+    custom_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class EpisodeServer(Base):

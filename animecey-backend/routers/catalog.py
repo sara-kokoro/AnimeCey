@@ -271,7 +271,10 @@ async def anime_seasons(anime_id: int, db: AsyncSession = Depends(get_db)):
             select(AnimeSeason).where(AnimeSeason.anime_id == anime_id).order_by(AnimeSeason.season_number)
         )
     ).scalars().all()
-    return [{"number": r.season_number, "label": r.label} for r in rows]
+    return [
+        {"number": r.season_number, "label": r.custom_name or r.label, "default_label": r.label, "custom": bool(r.custom_name)}
+        for r in rows
+    ]
 
 
 @router.post("/anime/{anime_id}/ensure")

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from config import settings
 from database import get_db
 from models import Anime, AnimeStatus, AnimeType, Episode, LanguageEnum
+from models_catalog import AnimeSeason
 from models_apikeys import ApiKey
 from routers.animes import GENRE_FRAGMENTS, _enrich_animes
 from routers.episodes import _ensure_channel_msg, _public_base
@@ -124,8 +125,17 @@ async def get_anime(anime_id: int, db: AsyncSession = Depends(get_db)):
             .order_by(Episode.season_number)
         )
     ).all()
+    names = {
+        r.season_number: (r.custom_name or r.label)
+        for r in (await db.execute(select(AnimeSeason).where(AnimeSeason.anime_id == anime_id))).scalars().all()
+    }
     fiche["seasons"] = [
-        {"season_number": s, "episodes_count": n, "languages": sorted(str(v) for v in (langs or []) if v)}
+        {
+            "season_number": s,
+            "name": names.get(s),  # ex. « East Blue », « Film 14 » (null si inconnu)
+            "episodes_count": n,
+            "languages": sorted(str(v) for v in (langs or []) if v),
+        }
         for s, n, langs in season_rows
     ]
     return fiche

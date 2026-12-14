@@ -137,7 +137,7 @@ Pour lire la suite des résultats, augmentez `page` tant que `has_more` vaut `tr
 
 ### `GET /animes/{id}` : la fiche
 
-Renvoie les mêmes champs que ci-dessus, plus la liste détaillée des **saisons** :
+Renvoie les mêmes champs que ci-dessus, plus la liste détaillée des **saisons** (`name` est le nom affiché sur MagiStream : saga, saison ou film, par ex. « East Blue ») :
 
 ```json
 {
@@ -148,8 +148,8 @@ Renvoie les mêmes champs que ci-dessus, plus la liste détaillée des **saisons
   "seasons_count": 2,
   "episodes_count": 40,
   "seasons": [
-    { "season_number": 1, "episodes_count": 20, "languages": ["VF", "VOSTFR"] },
-    { "season_number": 2, "episodes_count": 20, "languages": ["VOSTFR"] }
+    { "season_number": 1, "name": "East Blue", "episodes_count": 20, "languages": ["VF", "VOSTFR"] },
+    { "season_number": 2, "name": "Saison 2", "episodes_count": 20, "languages": ["VOSTFR"] }
   ]
 }
 ```
