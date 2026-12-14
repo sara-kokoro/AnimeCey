@@ -169,6 +169,8 @@ def register(bot: Client):
                             if ep.title != info["name"][:255]:
                                 ep.title = info["name"][:255]
                                 titled += 1
+                    if info.get("overview") and (force or not ep.overview):
+                        ep.overview = str(info["overview"]).strip()
                     own = bool(ep.thumb_msg_id)  # vignette tirée de notre vidéo : on la garde
                     if stills and info.get("still_path") and not own and (force or not ep.thumbnail_url):
                         ep.thumbnail_url = f"{TMDB_IMG}{info['still_path']}"

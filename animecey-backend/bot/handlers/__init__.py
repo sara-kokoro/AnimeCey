@@ -22,6 +22,7 @@ from bot.handlers.notification import register as register_notification
 from bot.handlers.stats import register as register_stats
 from bot.handlers.sorties import register as register_sorties
 from bot.handlers.films import register as register_films
+from bot.handlers.apikeys import register as register_apikeys
 
 
 def register_all(bot):
@@ -44,6 +45,7 @@ def register_all(bot):
     register_stats(bot)         # /stats : chiffres du site et de l'app
     register_sorties(bot)       # /sorties : alertes TMDB de sorties (films et séries)
     register_films(bot)         # /lierfilm : un film aussi sur sa propre fiche
+    register_apikeys(bot)       # /newapi /apis /apilien /apidel : API privée MagiStream
     register_admin(bot)
     register_upload(bot)
     register_callbacks(bot)

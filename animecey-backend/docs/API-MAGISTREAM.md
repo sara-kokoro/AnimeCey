@@ -1,0 +1,317 @@
+# API MagiStream
+
+L'API MagiStream vous donne accès, en lecture seule, au **catalogue MagiStream** : les fiches des animés, films et séries, leurs **saisons**, leurs **épisodes** et les **résumés d'épisodes**.
+
+Si vous connaissez l'API de TMDB, le principe est le même : vous interrogez une adresse, vous recevez du JSON. La différence : les données ne sont pas celles d'un site tiers, ce sont **celles de MagiStream** : nos fichiers d'épisodes, nos saisons, nos langues (VF / VOSTFR) et nos fiches.
+
+> L'API est **privée** : il faut une clé, fournie par MagiStream. Elle ne donne **aucun lien de lecture ni de téléchargement** de vidéos, uniquement des informations sur le catalogue.
+
+---
+
+## 1. Démarrage rapide
+
+Vous avez reçu deux choses :
+
+| Élément | Exemple |
+|---|---|
+| **Adresse de l'API** (lien serveur + `/api/v1`) | `https://VOTRE-SERVEUR/api/v1` |
+| **Clé d'API** | `mgs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` |
+
+Premier appel, pour vérifier que votre clé fonctionne :
+
+```bash
+curl "https://VOTRE-SERVEUR/api/v1/me" \
+  -H "X-API-Key: mgs_VOTRE_CLE"
+```
+
+Réponse :
+
+```json
+{
+  "name": "Jean",
+  "prefix": "mgs_AbC123xY",
+  "base_url": "https://VOTRE-SERVEUR/api/v1",
+  "rate_limit_per_min": 60,
+  "expires_at": null
+}
+```
+
+> **Le lien serveur peut changer.** Si MagiStream déménage son serveur, votre clé reste valable : on vous communique simplement la nouvelle adresse. Gardez l'adresse dans un seul endroit de votre code (une variable) pour la modifier facilement. L'adresse à jour est toujours dans le champ `base_url` de `/me`.
+
+---
+
+## 2. Authentification
+
+Envoyez votre clé dans l'en-tête **`X-API-Key`** à chaque requête :
+
+```
+X-API-Key: mgs_VOTRE_CLE
+```
+
+L'en-tête `Authorization: Bearer mgs_VOTRE_CLE` est aussi accepté.
+
+- Gardez la clé **secrète** : ne la mettez pas dans un site ou une application publique (n'importe qui pourrait la lire). Appelez l'API depuis votre serveur.
+- Si votre clé est perdue ou compromise, demandez-en une nouvelle à MagiStream : l'ancienne est révoquée.
+
+---
+
+## 3. Limite de requêtes
+
+Chaque clé a une limite de requêtes **par minute** (60 par défaut). Chaque réponse indique où vous en êtes :
+
+| En-tête | Signification |
+|---|---|
+| `X-RateLimit-Limit` | Votre limite par minute |
+| `X-RateLimit-Remaining` | Requêtes restantes dans la minute en cours |
+
+Si vous dépassez la limite, l'API répond **`429`** avec un en-tête `Retry-After` (en secondes) : attendez ce délai avant de réessayer.
+
+---
+
+## 4. Les routes
+
+Toutes les routes sont en **GET** et renvoient du JSON.
+
+| Route | Description |
+|---|---|
+| `GET /me` | Informations sur votre clé |
+| `GET /genres` | Liste des genres utilisables comme filtre |
+| `GET /animes` | Liste et recherche dans le catalogue |
+| `GET /animes/{id}` | Fiche complète d'un titre, avec ses saisons |
+| `GET /animes/{id}/episodes` | Épisodes d'un titre (avec résumés) |
+| `GET /episodes/{id}` | Un épisode précis |
+
+### `GET /animes` : liste et recherche
+
+| Paramètre | Description | Exemple |
+|---|---|---|
+| `q` | Recherche dans le titre (français ou japonais) | `q=naruto` |
+| `category` | `anime` (animation) ou `live` (films et séries avec acteurs) | `category=anime` |
+| `type` | `serie` ou `film` | `type=film` |
+| `status` | `ongoing` (en cours), `completed` (terminé), `upcoming` (à venir) | `status=ongoing` |
+| `genre` | Un genre de la liste `/genres` | `genre=action` |
+| `year` | Année de sortie | `year=2024` |
+| `sort` | `recent` (défaut), `score`, `year`, `title` | `sort=score` |
+| `page` | Numéro de page (défaut : 1) | `page=2` |
+| `limit` | Résultats par page (défaut : 20, maximum : 50) | `limit=10` |
+
+```bash
+curl "https://VOTRE-SERVEUR/api/v1/animes?q=naruto&sort=score&limit=5" \
+  -H "X-API-Key: mgs_VOTRE_CLE"
+```
+
+Réponse (raccourcie) :
+
+```json
+{
+  "data": [
+    {
+      "id": 16,
+      "title": "Naruto",
+      "title_jp": "ナルト",
+      "type": "serie",
+      "status": "completed",
+      "synopsis": "Résumé du titre...",
+      "poster_url": "https://.../poster.jpg",
+      "banner_url": "https://.../banner.jpg",
+      "logo_url": null,
+      "genres": ["Action", "Aventure"],
+      "score": 8.4,
+      "year": 2002,
+      "category": "anime",
+      "languages_available": ["VF", "VOSTFR"],
+      "seasons_count": 5,
+      "episodes_count": 220
+    }
+  ],
+  "page": 1,
+  "limit": 5,
+  "total": 1,
+  "has_more": false
+}
+```
+
+Pour lire la suite des résultats, augmentez `page` tant que `has_more` vaut `true`.
+
+### `GET /animes/{id}` : la fiche
+
+Renvoie les mêmes champs que ci-dessus, plus la liste détaillée des **saisons** :
+
+```json
+{
+  "id": 16,
+  "title": "Naruto",
+  "synopsis": "Résumé du titre...",
+  "languages_available": ["VF", "VOSTFR"],
+  "seasons_count": 2,
+  "episodes_count": 40,
+  "seasons": [
+    { "season_number": 1, "episodes_count": 20, "languages": ["VF", "VOSTFR"] },
+    { "season_number": 2, "episodes_count": 20, "languages": ["VOSTFR"] }
+  ]
+}
+```
+
+### `GET /animes/{id}/episodes` : les épisodes et leurs résumés
+
+| Paramètre | Description | Exemple |
+|---|---|---|
+| `season` | Numéro de saison | `season=1` |
+| `language` | `VF` ou `VOSTFR` | `language=VOSTFR` |
+| `page` | Numéro de page (défaut : 1) | `page=2` |
+| `limit` | Résultats par page (défaut : 50, maximum : 200) | `limit=100` |
+
+Les épisodes sont triés par saison, puis par numéro d'épisode.
+
+```bash
+curl "https://VOTRE-SERVEUR/api/v1/animes/16/episodes?season=1&language=VOSTFR" \
+  -H "X-API-Key: mgs_VOTRE_CLE"
+```
+
+```json
+{
+  "data": [
+    {
+      "id": 1042,
+      "anime_id": 16,
+      "season_number": 1,
+      "episode_number": 1,
+      "language": "VOSTFR",
+      "title": "Titre de l'épisode",
+      "overview": "Résumé de l'épisode...",
+      "thumbnail_url": "https://.../vignette.jpg",
+      "duration": 1440,
+      "air_date": "2002-10-03T00:00:00Z",
+      "likes_count": 12,
+      "comments_count": 3,
+      "stream_available": true,
+      "created_at": "2026-01-15T10:30:00Z"
+    }
+  ],
+  "page": 1,
+  "limit": 50,
+  "total": 20,
+  "has_more": false
+}
+```
+
+### `GET /episodes/{id}` : un épisode
+
+Renvoie un seul objet épisode, au même format que dans la liste ci-dessus.
+
+---
+
+## 5. Les champs
+
+### Titre (fiche d'animé, film ou série)
+
+| Champ | Description |
+|---|---|
+| `id` | Identifiant MagiStream du titre |
+| `title` / `title_jp` | Titre et titre japonais (peut être `null`) |
+| `type` | `serie` ou `film` |
+| `status` | `ongoing`, `completed` ou `upcoming` |
+| `category` | `anime` ou `live` |
+| `synopsis` | Résumé du titre (peut être `null`) |
+| `poster_url`, `banner_url`, `logo_url`, `posters` | Images : affiche, bannière, logo, affiches supplémentaires |
+| `genres` | Liste de genres |
+| `score` | Note du titre |
+| `year` | Année de sortie |
+| `trailer_url` | Bande-annonce (peut être `null`) |
+| `languages_available` | Langues disponibles : `VF`, `VOSTFR` |
+| `seasons_count`, `episodes_count` | Nombre de saisons et d'épisodes |
+
+### Épisode
+
+| Champ | Description |
+|---|---|
+| `id` | Identifiant MagiStream de l'épisode |
+| `anime_id` | Titre auquel l'épisode appartient |
+| `season_number`, `episode_number` | Saison et numéro |
+| `language` | `VF` ou `VOSTFR` |
+| `title` | Titre de l'épisode (peut être `null`) |
+| `overview` | **Résumé de l'épisode** (peut être `null` si pas encore renseigné) |
+| `thumbnail_url` | Vignette |
+| `duration` | Durée (peut être `null`) |
+| `air_date` | Date de diffusion (peut être `null`) |
+| `likes_count`, `comments_count` | Mentions « j'aime » et commentaires sur MagiStream |
+| `stream_available` | `true` si l'épisode est disponible en lecture sur MagiStream |
+
+> Un champ à `null` signifie « information non disponible pour le moment », pas une erreur.
+
+---
+
+## 6. Erreurs
+
+| Code | Signification |
+|---|---|
+| `200` | Tout va bien |
+| `401` | Clé manquante, invalide, révoquée ou expirée |
+| `404` | Titre ou épisode introuvable |
+| `422` | Paramètre invalide (ex. `limit=500`, `language=EN`) |
+| `429` | Trop de requêtes : voir `Retry-After` |
+
+Les erreurs ont ce format :
+
+```json
+{ "detail": "Clé d'API invalide ou révoquée" }
+```
+
+---
+
+## 7. Exemples de code
+
+### Python
+
+```python
+import requests
+
+BASE = "https://VOTRE-SERVEUR/api/v1"   # à modifier si MagiStream change de serveur
+HEADERS = {"X-API-Key": "mgs_VOTRE_CLE"}
+
+# Chercher un titre
+r = requests.get(f"{BASE}/animes", params={"q": "naruto", "limit": 5}, headers=HEADERS, timeout=30)
+r.raise_for_status()
+titre = r.json()["data"][0]
+
+# Lire les épisodes de la saison 1 en VOSTFR, avec leurs résumés
+r = requests.get(
+    f"{BASE}/animes/{titre['id']}/episodes",
+    params={"season": 1, "language": "VOSTFR"},
+    headers=HEADERS,
+    timeout=30,
+)
+for ep in r.json()["data"]:
+    print(ep["episode_number"], ep["title"], "-", ep["overview"])
+```
+
+### JavaScript (Node.js)
+
+```js
+const BASE = "https://VOTRE-SERVEUR/api/v1"; // à modifier si MagiStream change de serveur
+const headers = { "X-API-Key": process.env.MAGISTREAM_KEY };
+
+const res = await fetch(`${BASE}/animes?q=naruto&limit=5`, { headers });
+if (!res.ok) throw new Error(`Erreur ${res.status}`);
+const { data } = await res.json();
+console.log(data[0].title);
+```
+
+---
+
+## 8. Bonnes pratiques
+
+- **Ne bombardez pas l'API** : mettez les réponses en cache chez vous (les fiches changent rarement).
+- Utilisez `limit` et `page` plutôt que de tout demander d'un coup.
+- Surveillez `X-RateLimit-Remaining` et respectez `Retry-After` en cas de `429`.
+- Stockez la clé dans une variable d'environnement, jamais dans le code publié.
+
+---
+
+## 9. Conditions d'utilisation
+
+- L'API est réservée aux personnes à qui MagiStream a remis une clé. Ne partagez pas votre clé.
+- L'API donne des informations sur le catalogue, **pas de fichiers vidéo**.
+- MagiStream peut limiter, modifier ou révoquer une clé à tout moment.
+
+Une question ou un problème ? Contactez MagiStream.

@@ -143,6 +143,8 @@ class Episode(Base):
     folder_id: Mapped[int] = mapped_column(Integer, ForeignKey("folders.id"), nullable=False)
     episode_number: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Résumé de l'épisode (rempli par /vignettes ; exposé par l'API privée)
+    overview: Mapped[str | None] = mapped_column(Text, nullable=True)
     thumbnail_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     duration: Mapped[int | None] = mapped_column(Integer, nullable=True)
     language: Mapped[LanguageEnum] = mapped_column(Enum(LanguageEnum), nullable=False)

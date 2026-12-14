@@ -74,6 +74,9 @@ class _Settings:
     R2_ENDPOINT_URL: str = os.getenv("R2_ENDPOINT_URL", "")  # https://<ID_COMPTE>.r2.cloudflarestorage.com
     R2_PUBLIC_URL: str = os.getenv("R2_PUBLIC_URL", "").rstrip("/")  # ex. https://img.magi-stream.online
 
+    # Lien serveur proposé par défaut aux nouvelles clés de l'API privée (modifiable clé par clé depuis le bot)
+    API_PUBLIC_URL: str = os.getenv("API_PUBLIC_URL", "https://yumeflowerbot.koyeb.app").rstrip("/")
+
     # CORS
     # Le domaine principal est https://www.magi-stream.online (l'apex redirige vers www) :
     # les deux doivent être autorisés, même si la variable CORS_ORIGINS de Koyeb est incomplète.

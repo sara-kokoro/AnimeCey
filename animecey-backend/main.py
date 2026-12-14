@@ -196,6 +196,7 @@ from routers import admin, anilist, animes, auth, comments, episodes, folders, n
 from routers import ads as ads_router, app_notifications as app_notifications_router, track as track_router  # noqa: E402
 from routers import calendar as calendar_router  # noqa: E402
 from routers import catalog as catalog_router  # noqa: E402
+from routers import apikeys_admin as apikeys_admin_router, public_api as public_api_router  # noqa: E402
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
 app.include_router(animes.router, prefix="/api/animes", tags=["Animes"])
@@ -207,6 +208,7 @@ app.include_router(push.router, prefix="/api/push", tags=["Push"])
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(search.router, prefix="/api/search", tags=["Search"])
 app.include_router(folders.router, prefix="/api/admin/folders", tags=["Admin - Folders"])
+app.include_router(apikeys_admin_router.router, prefix="/api/admin/api-keys", tags=["Admin - API keys"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
 app.include_router(tmcooper.router, prefix="/api/admin/tmcooper", tags=["Admin - TMCooper"])
 app.include_router(tmdb.router, prefix="/api/tmdb", tags=["TMDB"])
@@ -216,6 +218,7 @@ app.include_router(calendar_router.router, prefix="/api/calendar", tags=["Calend
 app.include_router(ads_router.router, prefix="/api/ads", tags=["Ads"])
 app.include_router(track_router.router, prefix="/api/track", tags=["Track"])
 app.include_router(app_notifications_router.router, prefix="/api/app-notifications", tags=["App notifications"])
+app.include_router(public_api_router.router, prefix="/api/v1", tags=["API privée MagiStream"])
 
 
 @app.get("/api/health")

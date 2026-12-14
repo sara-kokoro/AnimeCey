@@ -38,6 +38,8 @@ class Base(DeclarativeBase):
 
 
 _MIGRATIONS = [
+    "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS server_url VARCHAR(500)",
+    "ALTER TABLE episodes ADD COLUMN IF NOT EXISTS overview TEXT",
     # Colonnes ajoutées au fil des versions (IF NOT EXISTS : sans risque). Les plus récentes d'abord,
     # chaque instruction dans SA PROPRE transaction : un verrou ou une erreur sur l'une n'empêche pas les autres.
     "ALTER TABLE animes ADD COLUMN IF NOT EXISTS logo_url VARCHAR(500)",
