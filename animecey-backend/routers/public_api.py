@@ -1,13 +1,13 @@
 """API privée MagiStream (/api/v1) : catalogue, fiches et épisodes, accessible avec une clé d'API.
 
-Lecture seule. Aucun lien de lecture ni de téléchargement n'est exposé : seulement
-les métadonnées (et des indicateurs de disponibilité).
+Lecture seule : métadonnées du catalogue + lien de lecture d'un épisode (/episodes/{id}/stream).
+Aucun lien de téléchargement n'est exposé.
 """
 from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import String, cast, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,8 +15,11 @@ from database import get_db
 from models import Anime, AnimeStatus, AnimeType, Episode, LanguageEnum
 from models_apikeys import ApiKey
 from routers.animes import GENRE_FRAGMENTS, _enrich_animes
+from routers.episodes import _public_base
 from schemas import EpisodePublic
+from services import byse
 from services.apikeys import base_url, require_api_key
+from services.stream_token import make_token
 
 # Toutes les routes de ce routeur exigent une clé valide.
 router = APIRouter(dependencies=[Depends(require_api_key)])
@@ -159,3 +162,46 @@ async def get_episode(episode_id: int, db: AsyncSession = Depends(get_db)):
     if ep is None:
         raise HTTPException(404, "Épisode introuvable")
     return _episode_out(ep)
+
+
+@router.get("/episodes/{episode_id}/stream")
+async def get_stream(
+    episode_id: int,
+    request: Request,
+    response: Response,
+    server: Optional[str] = Query(None, pattern="^(servcey[12]|tmcooper)$", description="Forcer un serveur de lecture"),
+    key: ApiKey = Depends(require_api_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lien de lecture d'un épisode.
+
+    Les liens expirent : à demander au moment de lire, jamais à stocker.
+    Pour les vidéos servies par MagiStream, le lien passe par le lien serveur de la clé
+    (modifiable depuis le bot avec /apilien).
+    """
+    ep = (await db.execute(select(Episode).where(Episode.id == episode_id))).scalar_one_or_none()
+    if ep is None:
+        raise HTTPException(404, "Épisode introuvable")
+    response.headers["Cache-Control"] = "no-store"
+
+    def out(url: str, type_: Optional[str], source: str) -> dict:
+        return {"episode_id": ep.id, "url": url, "type": type_, "server": source}
+
+    if server in (None, "tmcooper") and ep.stream_url:
+        return out(ep.stream_url, ep.stream_type, "tmcooper")
+    if server == "tmcooper":
+        raise HTTPException(404, "Aucun lien disponible sur ce serveur pour cet épisode")
+
+    if server in (None, "servcey1") and ep.servcey1_available and ep.servcey1_file_id:
+        base = (key.server_url or _public_base(request)).rstrip("/")
+        return out(f"{base}/api/episodes/{ep.id}/video?t={make_token(ep.id)}", "mp4", "servcey1")
+
+    if server in (None, "servcey2") and ep.servcey2_available and ep.servcey2_file_code:
+        try:
+            return out(await byse.get_embed_url(ep.servcey2_file_code), "embed", "servcey2")
+        except Exception:  # noqa: BLE001 — service externe indisponible
+            raise HTTPException(502, "Serveur de lecture momentanément indisponible")
+
+    if ep.stream_url:
+        return out(ep.stream_url, ep.stream_type, "tmcooper")
+    raise HTTPException(404, "Aucune source de lecture disponible pour cet épisode")

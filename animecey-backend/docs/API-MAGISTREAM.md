@@ -1,10 +1,10 @@
 # API MagiStream
 
-L'API MagiStream vous donne accès, en lecture seule, au **catalogue MagiStream** : les fiches des animés, films et séries, leurs **saisons**, leurs **épisodes** et les **résumés d'épisodes**.
+L'API MagiStream vous donne accès, en lecture seule, au **catalogue MagiStream** : les fiches des animés, films et séries, leurs **saisons**, leurs **épisodes** et les **résumés d'épisodes** et les **liens de lecture**.
 
 Si vous connaissez l'API de TMDB, le principe est le même : vous interrogez une adresse, vous recevez du JSON. La différence : les données ne sont pas celles d'un site tiers, ce sont **celles de MagiStream** : nos fichiers d'épisodes, nos saisons, nos langues (VF / VOSTFR) et nos fiches.
 
-> L'API est **privée** : il faut une clé, fournie par MagiStream. Elle ne donne **aucun lien de lecture ni de téléchargement** de vidéos, uniquement des informations sur le catalogue.
+> L'API est **privée** : il faut une clé, fournie par MagiStream. Elle donne des informations sur le catalogue et le **lien de lecture** d'un épisode, mais **aucun lien de téléchargement**.
 
 ---
 
@@ -80,6 +80,7 @@ Toutes les routes sont en **GET** et renvoient du JSON.
 | `GET /animes/{id}` | Fiche complète d'un titre, avec ses saisons |
 | `GET /animes/{id}/episodes` | Épisodes d'un titre (avec résumés) |
 | `GET /episodes/{id}` | Un épisode précis |
+| `GET /episodes/{id}/stream` | **Lien de lecture** d'un épisode |
 
 ### `GET /animes` : liste et recherche
 
@@ -199,6 +200,40 @@ curl "https://VOTRE-SERVEUR/api/v1/animes/16/episodes?season=1&language=VOSTFR" 
 
 Renvoie un seul objet épisode, au même format que dans la liste ci-dessus.
 
+### `GET /episodes/{id}/stream` : le lien de lecture
+
+Renvoie l'adresse à donner à votre lecteur vidéo.
+
+| Paramètre | Description |
+|---|---|
+| `server` | Facultatif. Forcer un serveur de lecture : `tmcooper`, `servcey1` ou `servcey2`. Sans lui, MagiStream choisit le meilleur disponible. |
+
+```bash
+curl "https://VOTRE-SERVEUR/api/v1/episodes/1042/stream" \
+  -H "X-API-Key: mgs_VOTRE_CLE"
+```
+
+```json
+{
+  "episode_id": 1042,
+  "url": "https://.../master.m3u8",
+  "type": "m3u8",
+  "server": "tmcooper"
+}
+```
+
+| Champ | Description |
+|---|---|
+| `url` | Adresse à lire |
+| `type` | `mp4` (fichier vidéo), `m3u8` (flux HLS) ou `embed` (page de lecteur à afficher dans une `<iframe>`) |
+| `server` | Serveur qui fournit ce lien |
+
+**Important :**
+- **Les liens expirent** (de quelques dizaines de minutes à quelques heures selon le serveur). Demandez le lien **au moment où l'utilisateur appuie sur lecture** ; ne le stockez jamais.
+- Si `stream_available` vaut `false` sur l'épisode, ou si aucune source n'existe, la route répond `404`.
+- Pour `mp4`, la vidéo est servie par le serveur MagiStream lié à votre clé. Si MagiStream change de serveur, vos liens suivent automatiquement.
+- Les lecteurs vidéo des navigateurs lisent `mp4` directement avec `<video src="...">`. Pour `m3u8`, utilisez un lecteur compatible HLS (par exemple hls.js). Pour `embed`, affichez l'adresse dans une `<iframe>`.
+
 ---
 
 ## 5. Les champs
@@ -235,7 +270,7 @@ Renvoie un seul objet épisode, au même format que dans la liste ci-dessus.
 | `duration` | Durée (peut être `null`) |
 | `air_date` | Date de diffusion (peut être `null`) |
 | `likes_count`, `comments_count` | Mentions « j'aime » et commentaires sur MagiStream |
-| `stream_available` | `true` si l'épisode est disponible en lecture sur MagiStream |
+| `stream_available` | `true` si l'épisode a un lien de lecture (voir `/episodes/{id}/stream`) |
 
 > Un champ à `null` signifie « information non disponible pour le moment », pas une erreur.
 
@@ -247,8 +282,9 @@ Renvoie un seul objet épisode, au même format que dans la liste ci-dessus.
 |---|---|
 | `200` | Tout va bien |
 | `401` | Clé manquante, invalide, révoquée ou expirée |
-| `404` | Titre ou épisode introuvable |
+| `404` | Titre, épisode ou lien de lecture introuvable |
 | `422` | Paramètre invalide (ex. `limit=500`, `language=EN`) |
+| `502` | Serveur de lecture momentanément indisponible : réessayez |
 | `429` | Trop de requêtes : voir `Retry-After` |
 
 Les erreurs ont ce format :
@@ -281,8 +317,14 @@ r = requests.get(
     headers=HEADERS,
     timeout=30,
 )
-for ep in r.json()["data"]:
+episodes = r.json()["data"]
+for ep in episodes:
     print(ep["episode_number"], ep["title"], "-", ep["overview"])
+
+# Le lien de lecture se demande au moment de lire (il expire)
+r = requests.get(f"{BASE}/episodes/{episodes[0]['id']}/stream", headers=HEADERS, timeout=30)
+r.raise_for_status()
+print(r.json()["url"], r.json()["type"])
 ```
 
 ### JavaScript (Node.js)
@@ -311,7 +353,8 @@ console.log(data[0].title);
 ## 9. Conditions d'utilisation
 
 - L'API est réservée aux personnes à qui MagiStream a remis une clé. Ne partagez pas votre clé.
-- L'API donne des informations sur le catalogue, **pas de fichiers vidéo**.
+- Les liens de lecture sont réservés à un usage de lecture. Ne les republiez pas, ne les revendez pas et ne les redistribuez pas.
+- L'API ne fournit pas de lien de téléchargement.
 - MagiStream peut limiter, modifier ou révoquer une clé à tout moment.
 
 Une question ou un problème ? Contactez MagiStream.
