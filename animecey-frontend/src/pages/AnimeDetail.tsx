@@ -305,7 +305,7 @@ export default function AnimeDetail() {
         <OnClickAd />
         <PushAd />
 
-        <div className="sticky top-16 z-30 -mx-4 px-4 py-3 bg-background/90 backdrop-blur-xl">
+        <div className="sticky top-[calc(4rem+env(safe-area-inset-top,0px))] z-30 -mx-4 px-4 py-3 bg-background/90 backdrop-blur-xl">
           <div className="flex gap-1 p-1 rounded-full bg-surface border border-border-subtle w-fit max-w-full overflow-x-auto no-scrollbar mx-auto">
             {tabBtn("overview", "Aperçu")}
             {tabBtn("episodes", "Épisodes")}

@@ -51,7 +51,9 @@ export function Navbar() {
   };
 
   return (
+    <>
     <header
+      style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
       className={cn(
         "fixed top-0 inset-x-0 z-50 transition-all duration-300",
         scrolled
@@ -209,7 +211,9 @@ export function Navbar() {
         )}
       </AnimatePresence>
 
-      {/* Search overlay */}
+    </header>
+
+      {/* Search overlay : hors du <header> (le flou du header piégerait ce "fixed" dans sa hauteur) */}
       <AnimatePresence>
         {searchOpen && (
           <motion.div
@@ -225,7 +229,8 @@ export function Navbar() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -20, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="mx-auto max-w-2xl mt-24 px-4"
+              className="mx-auto max-w-2xl px-4"
+              style={{ marginTop: "calc(env(safe-area-inset-top, 0px) + 5rem)" }}
             >
               <form onSubmit={submitSearch} className="relative">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
@@ -252,6 +257,6 @@ export function Navbar() {
           </motion.div>
         )}
       </AnimatePresence>
-    </header>
+    </>
   );
 }

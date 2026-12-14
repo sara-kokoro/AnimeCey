@@ -90,7 +90,7 @@ export default function Profile() {
         </div>
       </header>
 
-      <nav className="border-b border-border sticky top-16 bg-background/85 backdrop-blur-xl z-30">
+      <nav className="border-b border-border sticky top-[calc(4rem+env(safe-area-inset-top,0px))] bg-background/85 backdrop-blur-xl z-30">
         <div className="mx-auto max-w-6xl px-4 md:px-6 flex gap-1 overflow-x-auto">
           {tabs.map((t) => {
             const Icon = t.icon;
