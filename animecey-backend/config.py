@@ -75,7 +75,10 @@ class _Settings:
     R2_PUBLIC_URL: str = os.getenv("R2_PUBLIC_URL", "").rstrip("/")  # ex. https://img.magi-stream.online
 
     # Lien serveur proposé par défaut aux nouvelles clés de l'API privée (modifiable clé par clé depuis le bot)
-    API_PUBLIC_URL: str = os.getenv("API_PUBLIC_URL", "https://yumeflowerbot.koyeb.app").rstrip("/")
+    API_PUBLIC_URL: str = os.getenv("API_PUBLIC_URL", "https://yumeflowerbot.apps.mistral.run").rstrip("/")
+
+    # Envois de fichiers Telegram par l'API privée : maximum par clé et par jour
+    API_DELIVER_PER_DAY: int = int(os.getenv("API_DELIVER_PER_DAY", "100"))
 
     # CORS
     # Le domaine principal est https://www.magi-stream.online (l'apex redirige vers www) :

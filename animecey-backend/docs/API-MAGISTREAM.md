@@ -1,6 +1,6 @@
 # API MagiStream
 
-L'API MagiStream vous donne accès, en lecture seule, au **catalogue MagiStream** : les fiches des animés, films et séries, leurs **saisons**, leurs **épisodes** et les **résumés d'épisodes** et les **liens de lecture**.
+L'API MagiStream vous donne accès, en lecture seule, au **catalogue MagiStream** : les fiches des animés, films et séries, leurs **saisons**, leurs **épisodes** et les **résumés d'épisodes** et les **liens de lecture** (et, pour les clés autorisées, l'envoi de certains fichiers dans Telegram).
 
 Si vous connaissez l'API de TMDB, le principe est le même : vous interrogez une adresse, vous recevez du JSON. La différence : les données ne sont pas celles d'un site tiers, ce sont **celles de MagiStream** : nos fichiers d'épisodes, nos saisons, nos langues (VF / VOSTFR) et nos fiches.
 
@@ -14,13 +14,13 @@ Vous avez reçu deux choses :
 
 | Élément | Exemple |
 |---|---|
-| **Adresse de l'API** (lien serveur + `/api/v1`) | `https://VOTRE-SERVEUR/api/v1` |
+| **Adresse de l'API** (lien serveur + `/api/v1`) | `https://yumeflowerbot.apps.mistral.run/api/v1` |
 | **Clé d'API** | `mgs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` |
 
 Premier appel, pour vérifier que votre clé fonctionne :
 
 ```bash
-curl "https://VOTRE-SERVEUR/api/v1/me" \
+curl "https://yumeflowerbot.apps.mistral.run/api/v1/me" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -30,7 +30,7 @@ Réponse :
 {
   "name": "Jean",
   "prefix": "mgs_AbC123xY",
-  "base_url": "https://VOTRE-SERVEUR/api/v1",
+  "base_url": "https://yumeflowerbot.apps.mistral.run/api/v1",
   "rate_limit_per_min": 60,
   "expires_at": null
 }
@@ -81,6 +81,7 @@ Toutes les routes sont en **GET** et renvoient du JSON.
 | `GET /animes/{id}/episodes` | Épisodes d'un titre (avec résumés) |
 | `GET /episodes/{id}` | Un épisode précis |
 | `GET /episodes/{id}/stream` | **Lien de lecture** d'un épisode |
+| `POST /episodes/{id}/deliver` | **Envoyer le fichier dans Telegram** (clés autorisées uniquement) |
 
 ### `GET /animes` : liste et recherche
 
@@ -97,7 +98,7 @@ Toutes les routes sont en **GET** et renvoient du JSON.
 | `limit` | Résultats par page (défaut : 20, maximum : 50) | `limit=10` |
 
 ```bash
-curl "https://VOTRE-SERVEUR/api/v1/animes?q=naruto&sort=score&limit=5" \
+curl "https://yumeflowerbot.apps.mistral.run/api/v1/animes?q=naruto&sort=score&limit=5" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -165,7 +166,7 @@ Renvoie les mêmes champs que ci-dessus, plus la liste détaillée des **saisons
 Les épisodes sont triés par saison, puis par numéro d'épisode.
 
 ```bash
-curl "https://VOTRE-SERVEUR/api/v1/animes/16/episodes?season=1&language=VOSTFR" \
+curl "https://yumeflowerbot.apps.mistral.run/api/v1/animes/16/episodes?season=1&language=VOSTFR" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -209,7 +210,7 @@ Renvoie l'adresse à donner à votre lecteur vidéo.
 | `server` | Facultatif. Forcer un serveur de lecture : `tmcooper`, `servcey1` ou `servcey2`. Sans lui, MagiStream choisit le meilleur disponible. |
 
 ```bash
-curl "https://VOTRE-SERVEUR/api/v1/episodes/1042/stream" \
+curl "https://yumeflowerbot.apps.mistral.run/api/v1/episodes/1042/stream" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -233,6 +234,34 @@ curl "https://VOTRE-SERVEUR/api/v1/episodes/1042/stream" \
 - Si `stream_available` vaut `false` sur l'épisode, ou si aucune source n'existe, la route répond `404`.
 - Pour `mp4`, la vidéo est servie par le serveur MagiStream lié à votre clé. Si MagiStream change de serveur, vos liens suivent automatiquement.
 - Les lecteurs vidéo des navigateurs lisent `mp4` directement avec `<video src="...">`. Pour `m3u8`, utilisez un lecteur compatible HLS (par exemple hls.js). Pour `embed`, affichez l'adresse dans une `<iframe>`.
+
+### `POST /episodes/{id}/deliver` : recevoir le fichier dans Telegram
+
+Fait envoyer par **@AnimeCey_Bot** le fichier d'un épisode dans une conversation Telegram.
+
+**Ce n'est pas ouvert à tout le monde :**
+- Votre clé doit avoir l'**autorisation d'envoi** (à demander à MagiStream ; `GET /me` indique `"can_deliver": true` quand c'est le cas).
+- Seuls les fichiers **hébergés par MagiStream** sont envoyables. Un épisode qui n'a pas de fichier chez MagiStream répond `403`.
+- Il y a un quota par jour et par clé (100 par défaut).
+
+```bash
+curl -X POST "https://yumeflowerbot.apps.mistral.run/api/v1/episodes/1042/deliver" \
+  -H "X-API-Key: mgs_VOTRE_CLE" \
+  -H "Content-Type: application/json" \
+  -d '{"chat_id": 123456789}'
+```
+
+```json
+{ "ok": true, "episode_id": 1042, "chat_id": 123456789, "message_id": 5071 }
+```
+
+**Où envoyer (`chat_id`) :** dans une conversation où **@AnimeCey_Bot peut écrire** :
+- **Un utilisateur** : il doit d'abord ouvrir @AnimeCey_Bot et appuyer sur *Démarrer*. Son `chat_id` est son identifiant Telegram.
+- **Un groupe ou un canal** : ajoutez @AnimeCey_Bot comme administrateur. Le `chat_id` d'un canal ressemble à `-100...`.
+
+**Et le bot de l'utilisateur ?** Telegram **interdit** à un bot d'écrire à un autre bot : @AnimeCey_Bot ne peut donc pas envoyer un fichier directement à votre bot. La solution : créez un canal privé, ajoutez-y @AnimeCey_Bot **et** votre bot comme administrateurs, puis envoyez les fichiers dans ce canal. Votre bot les reçoit comme publications du canal et peut les récupérer avec sa propre clé. Testez avec un épisode avant de l'automatiser.
+
+Erreurs possibles : `403` (pas d'autorisation, ou pas de fichier hébergé par MagiStream), `422` (le bot ne peut pas écrire dans ce `chat_id`), `429` (quota ou patience demandée par Telegram), `503`/`502` (Telegram indisponible, réessayez).
 
 ---
 
@@ -282,9 +311,10 @@ curl "https://VOTRE-SERVEUR/api/v1/episodes/1042/stream" \
 |---|---|
 | `200` | Tout va bien |
 | `401` | Clé manquante, invalide, révoquée ou expirée |
+| `403` | Clé sans l'autorisation demandée, ou fichier non disponible à l'envoi |
 | `404` | Titre, épisode ou lien de lecture introuvable |
 | `422` | Paramètre invalide (ex. `limit=500`, `language=EN`) |
-| `502` | Serveur de lecture momentanément indisponible : réessayez |
+| `502` / `503` | Serveur de lecture ou Telegram momentanément indisponible : réessayez |
 | `429` | Trop de requêtes : voir `Retry-After` |
 
 Les erreurs ont ce format :
@@ -302,7 +332,7 @@ Les erreurs ont ce format :
 ```python
 import requests
 
-BASE = "https://VOTRE-SERVEUR/api/v1"   # à modifier si MagiStream change de serveur
+BASE = "https://yumeflowerbot.apps.mistral.run/api/v1"   # à modifier si MagiStream change de serveur
 HEADERS = {"X-API-Key": "mgs_VOTRE_CLE"}
 
 # Chercher un titre
@@ -330,7 +360,7 @@ print(r.json()["url"], r.json()["type"])
 ### JavaScript (Node.js)
 
 ```js
-const BASE = "https://VOTRE-SERVEUR/api/v1"; // à modifier si MagiStream change de serveur
+const BASE = "https://yumeflowerbot.apps.mistral.run/api/v1"; // à modifier si MagiStream change de serveur
 const headers = { "X-API-Key": process.env.MAGISTREAM_KEY };
 
 const res = await fetch(`${BASE}/animes?q=naruto&limit=5`, { headers });
@@ -354,7 +384,7 @@ console.log(data[0].title);
 
 - L'API est réservée aux personnes à qui MagiStream a remis une clé. Ne partagez pas votre clé.
 - Les liens de lecture sont réservés à un usage de lecture. Ne les republiez pas, ne les revendez pas et ne les redistribuez pas.
-- L'API ne fournit pas de lien de téléchargement.
+- L'API ne fournit pas de lien de téléchargement. L'envoi d'un fichier dans Telegram (`/deliver`) est un usage restreint : il n'est ouvert qu'aux clés autorisées, pour les contenus que MagiStream a choisi de proposer. Ne republiez pas, ne revendez pas et ne redistribuez pas les fichiers reçus.
 - MagiStream peut limiter, modifier ou révoquer une clé à tout moment.
 
 Une question ou un problème ? Contactez MagiStream.

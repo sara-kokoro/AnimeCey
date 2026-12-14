@@ -38,6 +38,7 @@ class Base(DeclarativeBase):
 
 
 _MIGRATIONS = [
+    "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS can_deliver BOOLEAN NOT NULL DEFAULT false",
     "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS server_url VARCHAR(500)",
     "ALTER TABLE episodes ADD COLUMN IF NOT EXISTS overview TEXT",
     # Colonnes ajoutées au fil des versions (IF NOT EXISTS : sans risque). Les plus récentes d'abord,

@@ -1,24 +1,27 @@
 """API privée MagiStream (/api/v1) : catalogue, fiches et épisodes, accessible avec une clé d'API.
 
 Lecture seule : métadonnées du catalogue + lien de lecture d'un épisode (/episodes/{id}/stream).
-Aucun lien de téléchargement n'est exposé.
+L'envoi de fichiers dans Telegram (/deliver) est réservé aux clés autorisées (/apifichiers dans le bot)
+et aux fichiers hébergés par MagiStream.
 """
 from __future__ import annotations
 
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel
 from sqlalchemy import String, cast, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from database import get_db
 from models import Anime, AnimeStatus, AnimeType, Episode, LanguageEnum
 from models_apikeys import ApiKey
 from routers.animes import GENRE_FRAGMENTS, _enrich_animes
-from routers.episodes import _public_base
+from routers.episodes import _ensure_channel_msg, _public_base
 from schemas import EpisodePublic
 from services import byse
-from services.apikeys import base_url, require_api_key
+from services.apikeys import base_url, check_daily_quota, require_api_key
 from services.stream_token import make_token
 
 # Toutes les routes de ce routeur exigent une clé valide.
@@ -49,6 +52,7 @@ async def me(key: ApiKey = Depends(require_api_key)):
         "name": key.name,
         "prefix": key.prefix,
         "base_url": base_url(key.server_url),
+        "can_deliver": key.can_deliver,
         "rate_limit_per_min": key.rate_limit_per_min,
         "expires_at": key.expires_at,
     }
@@ -205,3 +209,63 @@ async def get_stream(
     if ep.stream_url:
         return out(ep.stream_url, ep.stream_type, "tmcooper")
     raise HTTPException(404, "Aucune source de lecture disponible pour cet épisode")
+
+
+class DeliverBody(BaseModel):
+    chat_id: int  # utilisateur, groupe ou canal Telegram où @AnimeCey_Bot peut écrire
+
+
+@router.post("/episodes/{episode_id}/deliver")
+async def deliver_episode(
+    episode_id: int,
+    body: DeliverBody,
+    key: ApiKey = Depends(require_api_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """Envoie le fichier d'un épisode, depuis le canal de stockage MagiStream, dans une conversation Telegram.
+
+    Réservé : (1) aux clés autorisées par l'admin (/apifichiers), (2) aux fichiers hébergés par MagiStream
+    (servcey1). Les sources externes (tmcooper) ne sont jamais envoyées.
+    """
+    if not key.can_deliver:
+        raise HTTPException(403, "Cette clé n'a pas l'autorisation d'envoyer des fichiers")
+
+    ep = (await db.execute(select(Episode).where(Episode.id == episode_id))).scalar_one_or_none()
+    if ep is None:
+        raise HTTPException(404, "Épisode introuvable")
+    anime = (await db.execute(select(Anime).where(Anime.id == ep.anime_id))).scalar_one_or_none()
+    # Tout fichier hébergé par MagiStream est envoyable (le réglage /dl du site ne s'applique pas ici).
+    if not (ep.servcey1_available and ep.servcey1_file_id):
+        raise HTTPException(403, "Ce fichier n'est pas disponible à l'envoi")
+
+    if not check_daily_quota(key.id, settings.API_DELIVER_PER_DAY):
+        raise HTTPException(429, f"Quota atteint : {settings.API_DELIVER_PER_DAY} envois par jour pour cette clé",
+                            headers={"Retry-After": "3600"})
+
+    from bot.client import bot
+    if not bot.is_connected:
+        raise HTTPException(503, "Le bot Telegram n'est pas disponible pour le moment")
+    msg_id = await _ensure_channel_msg(ep, db)
+    if not msg_id:
+        raise HTTPException(404, "Fichier introuvable dans le canal de stockage")
+
+    lang = ep.language.value if hasattr(ep.language, "value") else str(ep.language)
+    caption = f"{anime.title if anime else 'Épisode'} · S{ep.season_number} E{ep.episode_number} · {lang}"[:1000]
+    try:
+        sent = await bot.copy_message(
+            chat_id=body.chat_id, from_chat_id=settings.TELEGRAM_CHANNEL_ID, message_id=msg_id, caption=caption
+        )
+    except Exception as exc:  # noqa: BLE001
+        from pyrogram.errors import FloodWait
+        if isinstance(exc, FloodWait):
+            raise HTTPException(429, "Telegram demande de patienter", headers={"Retry-After": str(int(getattr(exc, "value", 30)))})
+        name = type(exc).__name__
+        if name in {"PeerIdInvalid", "UserIsBlocked", "ChatWriteForbidden", "ChatAdminRequired", "UserDeactivated",
+                    "InputUserDeactivated", "ChannelInvalid", "ChannelPrivate", "UserNotParticipant", "BotMethodInvalid"}:
+            raise HTTPException(
+                422,
+                "@AnimeCey_Bot ne peut pas écrire dans cette conversation : le destinataire doit d'abord démarrer "
+                "@AnimeCey_Bot (ou l'ajouter comme administrateur du groupe ou du canal).",
+            )
+        raise HTTPException(502, "Envoi Telegram impossible pour le moment")
+    return {"ok": True, "episode_id": ep.id, "chat_id": body.chat_id, "message_id": getattr(sent, "id", None)}

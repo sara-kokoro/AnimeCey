@@ -24,6 +24,8 @@ class ApiKey(Base):
     key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     # Lien du serveur auquel cette clé est connectée (ex. https://mon-serveur.koyeb.app). Modifiable depuis le bot.
     server_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Autorisation d'envoyer des fichiers dans Telegram (POST /episodes/{id}/deliver). Désactivée par défaut.
+    can_deliver: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     rate_limit_per_min: Mapped[int] = mapped_column(Integer, nullable=False, default=60, server_default="60")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

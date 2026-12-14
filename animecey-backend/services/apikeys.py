@@ -61,6 +61,22 @@ def check_rate_limit(key_id: int, limit: int, now: Optional[float] = None) -> tu
     return True, limit - len(q), 0
 
 
+_daily: Dict[int, tuple[str, int]] = {}
+
+
+def check_daily_quota(key_id: int, limit: int, today: Optional[str] = None) -> bool:
+    """Compte un envoi pour cette clé aujourd'hui (UTC). False si le quota du jour est atteint."""
+    today = today or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    day, n = _daily.get(key_id, (today, 0))
+    if day != today:
+        n = 0
+    if n >= limit:
+        _daily[key_id] = (today, n)
+        return False
+    _daily[key_id] = (today, n + 1)
+    return True
+
+
 def _extract(x_api_key: Optional[str], authorization: Optional[str]) -> Optional[str]:
     if x_api_key:
         return x_api_key.strip()

@@ -3,6 +3,7 @@
   /newapi <nom> [lien serveur] [limite par minute]
   /apis
   /apilien <n°> <nouveau lien>
+  /apifichiers <n°> on|off
   /apidel <n°>
 
 Chaque API (clé) est connectée à un lien serveur dès sa création ; le lien peut être changé ensuite.
@@ -87,7 +88,7 @@ def register(bot: Client):
             lines.append(
                 f"{state} n°{r.id} · {r.name}\n"
                 f"   clé {r.prefix}… · {r.rate_limit_per_min}/min · utilisée : {used}\n"
-                f"   lien : {r.server_url or '—'}"
+                f"   lien : {r.server_url or '—'} · envoi de fichiers : {'oui' if r.can_deliver else 'non'}"
             )
         text = "\n".join(lines)
         for i in range(0, len(text), 3800):
@@ -111,6 +112,26 @@ def register(bot: Client):
             row.server_url = server_url
             await db.commit()
         await message.reply(f"✅ Lien de l'API n°{args[0]} changé.\n📍 Nouvelle adresse : {base_url(server_url)}\nLa clé reste la même.")
+
+    @bot.on_message(filters.private & filters.command("apifichiers"))
+    async def cmd_apifichiers(client: Client, message: Message):
+        if _denied(message):
+            return await message.reply("Accès non autorisé.")
+        args = message.command[1:]
+        if len(args) != 2 or not args[0].isdigit() or args[1].lower() not in ("on", "off"):
+            return await message.reply(
+                "Usage : /apifichiers <n°> on|off\n"
+                "Autorise (on) ou interdit (off) à cette API d'envoyer des fichiers dans Telegram. "
+                "Seuls les fichiers hébergés par MagiStream (servcey1) sont envoyables, jamais les sources externes."
+            )
+        on = args[1].lower() == "on"
+        async with async_session() as db:
+            row = await db.get(ApiKey, int(args[0]))
+            if not row:
+                return await message.reply(f"Aucune API n°{args[0]}. Voir /apis.")
+            row.can_deliver = on
+            await db.commit()
+        await message.reply(f"{'📦 Envoi de fichiers AUTORISÉ' if on else '⛔ Envoi de fichiers interdit'} pour l'API n°{args[0]}.")
 
     @bot.on_message(filters.private & filters.command("apidel"))
     async def cmd_apidel(client: Client, message: Message):

@@ -153,6 +153,7 @@ HELP_TEXT = (
     "La clé n'est affichée qu'UNE fois : copie-la tout de suite. Ex. /newapi Jean https://mon-serveur.koyeb.app 120\n"
     "• /apis : la liste (n°, nom, lien, limite, dernière utilisation)\n"
     "• /apilien <n°> <nouveau lien> : change le lien serveur d'une API (la clé reste la même)\n"
+    "• /apifichiers <n°> on|off : autorise une API à envoyer des fichiers dans Telegram (fichiers hébergés par MagiStream uniquement ; désactivé par défaut)\n"
     "• /apidel <n°> : révoque une API (la clé ne marche plus)\n"
     "La doc à envoyer aux gens : API-MAGISTREAM.md.\n"
     "\n"
