@@ -26,6 +26,8 @@ class ApiKey(Base):
     server_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Autorisation d'envoyer des fichiers dans Telegram (POST /episodes/{id}/deliver). Désactivée par défaut.
     can_deliver: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Recherche dans les canaux Telegram privés (GET /search). Désactivée par défaut, réglée avec /apicanaux.
+    channel_search: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     rate_limit_per_min: Mapped[int] = mapped_column(Integer, nullable=False, default=60, server_default="60")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

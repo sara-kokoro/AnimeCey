@@ -38,6 +38,7 @@ class Base(DeclarativeBase):
 
 
 _MIGRATIONS = [
+    "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS channel_search BOOLEAN NOT NULL DEFAULT false",
     "ALTER TABLE anime_seasons ADD COLUMN IF NOT EXISTS custom_name VARCHAR(255)",
     "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS can_deliver BOOLEAN NOT NULL DEFAULT false",
     "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS server_url VARCHAR(500)",

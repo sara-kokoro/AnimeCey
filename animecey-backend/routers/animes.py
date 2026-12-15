@@ -11,7 +11,7 @@ from sqlalchemy import String, case, cast, distinct, func, select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from services import search_fuzzy
+from services import missing_requests, search_fuzzy
 from models import Anime, Episode, LanguageEnum, WatchHistory
 from schemas import AnimePublic
 from services import anilist, images
@@ -149,6 +149,8 @@ async def list_animes(
         rows = {a.id: a for a in (await db.execute(query)).scalars().all()}
         ordered = [rows[i] for i in ranked if i in rows]
         total = len(ordered)
+        if total == 0 and page == 1 and not (type or status or genre or language or year):
+            await missing_requests.record(db, q, "site")  # prévient les admins : titre à ajouter
         pages = max(1, math.ceil(total / limit))
         shown = ordered[(page - 1) * limit : page * limit]
         images.schedule(shown)  # anciens titres : logo + backdrop TMDB lus à leur première apparition en recherche

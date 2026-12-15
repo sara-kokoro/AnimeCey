@@ -21,7 +21,9 @@ from models_apikeys import ApiKey
 from routers.animes import GENRE_FRAGMENTS, _enrich_animes
 from routers.episodes import _ensure_channel_msg, _public_base
 from schemas import EpisodePublic
-from services import byse
+from models_channels import ApiKeyChannel, ChannelFile, ChannelSource
+from services import byse, channel_relay, channel_search, missing_requests, search_fuzzy
+from services.channel_match import build_query
 from services.apikeys import base_url, check_daily_quota, require_api_key
 from services.stream_token import make_token
 
@@ -54,6 +56,7 @@ async def me(key: ApiKey = Depends(require_api_key)):
         "prefix": key.prefix,
         "base_url": base_url(key.server_url),
         "can_deliver": key.can_deliver,
+        "extended_search": key.channel_search,
         "rate_limit_per_min": key.rate_limit_per_min,
         "expires_at": key.expires_at,
     }
@@ -75,6 +78,7 @@ async def list_animes(
     sort: str = Query("recent", pattern="^(recent|score|year|title)$"),
     page: int = Query(1, ge=1, le=10_000),
     limit: int = Query(20, ge=1, le=50),
+    key: ApiKey = Depends(require_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     conds = []
@@ -96,6 +100,8 @@ async def list_animes(
         conds.append(or_(*[text.ilike(f"%{f}%") for f in frags]))
 
     total = (await db.execute(select(func.count()).select_from(Anime).where(*conds))).scalar_one()
+    if total == 0 and q and page == 1 and not (type or status or genre or year):
+        await missing_requests.record(db, q, "api", via=key.name)  # prévient les admins : titre à ajouter
     rows = (
         await db.execute(
             select(Anime).where(*conds).order_by(_SORTS[sort](), Anime.id.desc())
@@ -279,3 +285,169 @@ async def deliver_episode(
             )
         raise HTTPException(502, "Envoi Telegram impossible pour le moment")
     return {"ok": True, "episode_id": ep.id, "chat_id": body.chat_id, "message_id": getattr(sent, "id", None)}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+#  Recherche intelligente : catalogue MagiStream, puis canaux Telegram (si la clé y a droit)
+# ════════════════════════════════════════════════════════════════════════════
+
+def _file_out(f: ChannelFile, sc, category: str) -> dict:
+    """Un fichier de canal, sans jamais révéler le nom ni l'identifiant du canal."""
+    return {
+        "id": f.id,
+        "title": f.title,
+        "season": f.season,
+        "episode": f.episode,
+        "episode_end": f.episode_end,
+        "year": f.year,
+        "kind": f.kind,
+        "language": f.language,
+        "languages": [x for x in (f.languages or "").split(",") if x],
+        "quality": f.quality,
+        "size": f.size,
+        "file_name": f.file_name,
+        "score": sc.score,
+        "exact": sc.exact,
+        "language_match": sc.lang_ok,
+        "note": sc.note,
+        "deliverable": True,
+    }
+
+
+@router.get("/search")
+async def smart_search(
+    q: str = Query(..., min_length=1, max_length=120, description="Ce que l'utilisateur demande, tel qu'il l'écrit"),
+    type: str = Query("auto", pattern="^(auto|anime|film|serie)$", description="Type de contenu : choisit les canaux à fouiller"),
+    season: Optional[int] = Query(None, ge=0, le=1000),
+    episode: Optional[int] = Query(None, ge=0, le=100000),
+    language: Optional[str] = Query(None, pattern="^(?i:VF|VOSTFR|VO|MULTI)$"),
+    limit: int = Query(10, ge=1, le=30),
+    key: ApiKey = Depends(require_api_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cherche d'abord dans le catalogue MagiStream, puis (clés autorisées) dans les canaux Telegram.
+
+    La demande peut être écrite librement : « narcos saison 3 episode 4 vf », « Oppenheimer 2023 », « atack on titan s4e1 ».
+    Si rien d'exact n'est trouvé, les admins sont prévenus dans le bot et la réponse contient des suggestions.
+    """
+    query = build_query(q, season=season, episode=episode, lang=language)
+    title_text = query.title_norm or q
+    searched: list[str] = []
+
+    # 1) notre propre catalogue
+    searched.append("catalogue")
+    ids = await search_fuzzy.ranked_anime_ids(db, title_text)
+    catalogue: list[dict] = []
+    episodes: list[dict] = []
+    catalogue_exact = False
+    if ids:
+        animes = (await db.execute(select(Anime).where(Anime.id.in_(ids[:limit])))).scalars().all()
+        order = {i: n for n, i in enumerate(ids)}
+        animes = sorted(animes, key=lambda a: order.get(a.id, 0))
+        catalogue = await _enrich_animes(db, list(animes))
+        if query.episode is None and query.season is None:
+            catalogue_exact = True
+        else:
+            conds = [Episode.anime_id == animes[0].id]
+            if query.season is not None:
+                conds.append(Episode.season_number == query.season)
+            if query.episode is not None:
+                conds.append(Episode.episode_number == query.episode)
+            if query.lang in ("VF", "VOSTFR"):
+                try:
+                    conds.append(Episode.language == LanguageEnum(query.lang))
+                except ValueError:
+                    pass
+            eps = (await db.execute(select(Episode).where(*conds).order_by(Episode.language).limit(10))).scalars().all()
+            episodes = [_episode_out(e) for e in eps]
+            catalogue_exact = bool(episodes)
+
+    if catalogue_exact:
+        return {
+            "query": q, "source": "catalogue", "exact": True, "catalogue": catalogue, "episodes": episodes,
+            "files": [], "suggestions": [], "available": [], "reported": False,
+        }
+
+    # 2) canaux Telegram (seulement si la clé y a droit)
+    files: list[dict] = []
+    suggestions: list[str] = []
+    available: list[dict] = []
+    exact = False
+    if key.channel_search:
+        out = await channel_search.search(db, key, q, media_type=type, season=season, episode=episode, lang=language, limit=limit)
+        searched += out.searched
+        exact = out.exact
+        files = [_file_out(f, sc, cat) for f, sc, cat in out.hits]
+        suggestions = out.suggestions
+        available = [{"season": s_, "episode": e_} for s_, e_ in out.available]
+
+    # 3) rien d'exact nulle part : on prévient les admins (ils ajouteront le contenu avec /animes, /movie...)
+    reported = False
+    if not exact:
+        extra_bits = []
+        if key.channel_search:
+            extra_bits.append("Canaux fouillés : " + (", ".join(c for c in searched if c != "catalogue") or "aucun canal autorisé pour cette clé"))
+        if suggestions:
+            extra_bits.append("Titres proches : " + ", ".join(suggestions[:3]))
+        if available:
+            extra_bits.append(f"Épisodes disponibles pour ce titre : {len(available)}")
+        await missing_requests.record(db, q, "api", via=key.name, extra="\n".join(extra_bits))
+        reported = True
+
+    return {
+        "query": q,
+        "source": "files" if files and exact else None,
+        "exact": exact,
+        "catalogue": catalogue,        # titre trouvé dans le catalogue mais pas l'épisode demandé : à titre d'information
+        "episodes": episodes,
+        "files": files,
+        "suggestions": suggestions,
+        "available": available,
+        "reported": reported,
+    }
+
+
+@router.post("/files/{file_id}/deliver")
+async def deliver_channel_file(
+    file_id: int,
+    body: DeliverBody,
+    key: ApiKey = Depends(require_api_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """Envoie un fichier trouvé par /search (files[].id) dans une conversation Telegram.
+
+    Réservé aux clés autorisées à envoyer des fichiers (/apifichiers) ET à lire les canaux (/apicanaux).
+    """
+    if not key.can_deliver:
+        raise HTTPException(403, "Cette clé n'a pas l'autorisation d'envoyer des fichiers")
+    if not key.channel_search:
+        raise HTTPException(403, "Cette clé n'a pas accès à la recherche dans les canaux")
+
+    row = (
+        await db.execute(
+            select(ChannelFile, ChannelSource)
+            .join(ChannelSource, ChannelSource.id == ChannelFile.channel_id)
+            .join(ApiKeyChannel, (ApiKeyChannel.channel_id == ChannelSource.id) & (ApiKeyChannel.api_key_id == key.id))
+            .where(ChannelFile.id == file_id, ChannelSource.enabled.is_(True))
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(404, "Fichier introuvable")
+    f, chan = row
+
+    if not check_daily_quota(key.id, settings.API_DELIVER_PER_DAY):
+        raise HTTPException(429, f"Quota atteint : {settings.API_DELIVER_PER_DAY} envois par jour pour cette clé",
+                            headers={"Retry-After": "3600"})
+
+    bits = [f.title or "Fichier"]
+    if f.season is not None and f.episode is not None:
+        bits.append(f"S{f.season} E{f.episode}")
+    elif f.episode is not None:
+        bits.append(f"E{f.episode}")
+    if f.language:
+        bits.append(f.language)
+    try:
+        sent_id = await channel_relay.deliver(chan.tg_chat_id, f.message_id, body.chat_id, " · ".join(bits))
+    except channel_relay.RelayError as exc:
+        raise HTTPException(exc.status, exc.detail)
+    return {"ok": True, "file_id": f.id, "chat_id": body.chat_id, "message_id": sent_id}

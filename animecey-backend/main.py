@@ -134,6 +134,14 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("Telegram bot disabled (ENABLE_TELEGRAM_BOT=false).")
 
+    # Compte utilisateur MTProto (lecture des canaux privés pour la recherche de l'API) : facultatif
+    user_running = False
+    try:
+        from services import mtproto_user
+        user_running = await asyncio.wait_for(mtproto_user.start(), timeout=90)
+    except Exception as exc:  # noqa: BLE001 — jamais bloquer le démarrage
+        logger.warning("Compte MTProto indisponible : %s", exc)
+
     # Bots de streaming (HELPER_BOT_TOKENS) : démarrent en arrière-plan, indépendamment du bot principal
     from services import botpool
     botpool.start_background()
@@ -166,6 +174,10 @@ async def lifespan(app: FastAPI):
     await tmcooper_sync.stop_loop()
 
     await botpool.stop_background()
+
+    if user_running:
+        from services import mtproto_user
+        await mtproto_user.stop()
 
     if bot_running:
         logger.info("Stopping Telegram bot...")

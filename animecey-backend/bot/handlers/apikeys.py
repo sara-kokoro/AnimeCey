@@ -4,6 +4,7 @@
   /apis
   /apilien <n°> <nouveau lien>
   /apifichiers <n°> on|off
+  /apicanaux <n°>        (recherche dans les canaux Telegram : boutons, voir bot/handlers/canaux.py)
   /apidel <n°>
 
 Chaque API (clé) est connectée à un lien serveur dès sa création ; le lien peut être changé ensuite.
@@ -88,7 +89,7 @@ def register(bot: Client):
             lines.append(
                 f"{state} n°{r.id} · {r.name}\n"
                 f"   clé {r.prefix}… · {r.rate_limit_per_min}/min · utilisée : {used}\n"
-                f"   lien : {r.server_url or '—'} · envoi de fichiers : {'oui' if r.can_deliver else 'non'}"
+                f"   lien : {r.server_url or '—'} · envoi de fichiers : {'oui' if r.can_deliver else 'non'} · canaux : {'oui' if r.channel_search else 'non'}"
             )
         text = "\n".join(lines)
         for i in range(0, len(text), 3800):

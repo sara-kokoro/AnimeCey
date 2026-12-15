@@ -42,6 +42,10 @@ class _Settings:
         os.getenv("TELEGRAM_ADMIN_IDS", "8467461906, 6120299142")
     )
 
+    # Compte Telegram utilisateur (MTProto) : lit les canaux privés dont tu es membre, sans être admin.
+    # Génère la valeur avec outils/3-session-mtproto.py (une seule fois). Vide = fonction désactivée.
+    TELEGRAM_USER_SESSION: str = os.getenv("TELEGRAM_USER_SESSION", "").strip()
+
     # Byse.sx
     BYSE_API_KEY: str = os.getenv("BYSE_API_KEY", "109610faqw0934hma3ggqz")
     BYSE_BASE_URL: str = os.getenv("BYSE_BASE_URL", "https://api.byse.sx/")
