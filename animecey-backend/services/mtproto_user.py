@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 
-import bot.client  # noqa: F401 — applique le correctif des ids de canaux récents avant de créer un client
 from pyrogram import Client
 from pyrogram.enums import ParseMode
 
@@ -35,6 +34,11 @@ async def start() -> bool:
         logger.info("Compte utilisateur MTProto désactivé (TELEGRAM_USER_SESSION vide).")
         return False
     try:
+        # Import ICI et pas en haut du fichier : bot.client crée le Client du bot à l'import. En haut du fichier,
+        # il serait importé au chargement de main.py (via routers/public_api), AVANT que la boucle asyncio
+        # d'uvicorn existe : le dispatcher du bot serait alors rattaché à une boucle morte et ne traiterait rien.
+        import bot.client  # noqa: F401 — applique aussi le correctif des ids de canaux récents
+
         c = Client(
             "animecey_user",
             api_id=settings.TELEGRAM_API_ID,
