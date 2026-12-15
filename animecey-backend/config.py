@@ -44,7 +44,10 @@ class _Settings:
 
     # Compte Telegram utilisateur (MTProto) : lit les canaux privés dont tu es membre, sans être admin.
     # Génère la valeur avec outils/3-session-mtproto.py (une seule fois). Vide = fonction désactivée.
-    TELEGRAM_USER_SESSION: str = os.getenv("TELEGRAM_USER_SESSION", "").strip()
+    # Tolère les erreurs de copier-coller : « TELEGRAM_USER_SESSION=... » collé en entier, guillemets, espaces, retours à la ligne.
+    TELEGRAM_USER_SESSION: str = "".join(
+        os.getenv("TELEGRAM_USER_SESSION", "").replace("TELEGRAM_USER_SESSION=", "").split()
+    ).strip("\"'")
 
     # Byse.sx
     BYSE_API_KEY: str = os.getenv("BYSE_API_KEY", "109610faqw0934hma3ggqz")

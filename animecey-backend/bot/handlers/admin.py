@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from pyrogram import Client, filters
@@ -231,10 +232,19 @@ def register(bot: Client):
 
     @bot.on_message(filters.command(["start", "help"]) & filters.private)
     async def cmd_start(client: Client, message: Message):
+        uid = message.from_user.id if message.from_user else None
         if not message.from_user or not is_admin(message.from_user.id):
+            logger.info("/start refusé : %s n'est pas admin (TELEGRAM_ADMIN_IDS)", uid)
             return await message.reply("Accès non autorisé.")
-        for part in split_message(HELP_TEXT):
-            await message.reply(part)
+        parts = split_message(HELP_TEXT)
+        logger.info("/start reçu de %s : envoi de %d messages", uid, len(parts))
+        for i, part in enumerate(parts, 1):
+            try:
+                await message.reply(part)
+            except Exception:  # noqa: BLE001 — on voit enfin dans les logs pourquoi une réponse manque
+                logger.exception("/start : envoi du message %d/%d impossible", i, len(parts))
+                break
+            await asyncio.sleep(0.5)   # évite la limite d'envoi de Telegram quand on appuie plusieurs fois sur /start
 
     @bot.on_message(filters.command("status") & filters.private)
     async def cmd_status(client: Client, message: Message):

@@ -56,7 +56,9 @@ async def start() -> bool:
         logger.info("Compte MTProto connecté (%s dialogues chargés).", n)
         return True
     except Exception as exc:  # noqa: BLE001
-        logger.error("Compte MTProto impossible à démarrer : %s", exc)
+        hint = (" — la session n'a pas le bon format : régénère-la avec outils/3-session-mtproto.py et colle UNIQUEMENT la chaîne "
+                "après le « = », sans coupure ni espace") if "unpack" in str(exc) or "Incorrect padding" in str(exc) else ""
+        logger.error("Compte MTProto impossible à démarrer : %s%s", exc, hint)
         user = None
         return False
 
