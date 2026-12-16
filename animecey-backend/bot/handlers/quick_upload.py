@@ -481,6 +481,24 @@ def _is_video(message: Message) -> bool:
     return bool(d and ((d.mime_type or "").startswith("video/") or (d.file_name or "").lower().endswith(VIDEO_EXT)))
 
 
+def fix_target(uid: int, anime_id: int, *, movie_cmd: bool, is_film: bool) -> None:
+    """Comme /anime <n°> (movie_cmd=False) ou /movie <n°> (movie_cmd=True), mais depuis un bouton du bot.
+
+    Les prochains fichiers envoyés par cet admin sont rangés dans cette fiche pendant 3 h.
+    """
+    _current_anime[uid] = (anime_id, time.time())
+    _current_movie.discard(uid)
+    _movie_pinned.discard(uid)
+    _current_replace.discard(uid)
+    slot = None
+    if movie_cmd:
+        _movie_pinned.add(uid)
+        if is_film:
+            slot = "film1"
+            _current_movie.add(uid)
+    _current_opts[uid] = (None, slot)
+
+
 def register(bot: Client):
 
     @bot.on_message(filters.private & filters.command(["anime", "movie"]))

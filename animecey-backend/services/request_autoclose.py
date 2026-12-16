@@ -51,7 +51,7 @@ async def run_once() -> int:
                 await db.execute(select(MissingRequest).where(MissingRequest.id == rid).execution_options(populate_existing=True))
             ).scalar_one()
             res = await media_requests.deliver(db, row, available=True)
-            await tg_http.notify_admins("🤖 Demande clôturée automatiquement (le titre est dans le catalogue)\n" + media_requests.report_text(row, res, True))
+            await tg_http.notify_admins(media_requests.report_text(row, res, True, auto=True))
             done += 1
     return done
 

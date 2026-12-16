@@ -238,9 +238,14 @@ function RequestDrawer({ item, onClose }: { item: RequestableTitle | null; onClo
   );
 }
 
-/** Affiché quand la recherche ne trouve rien dans Magi-Stream : titres TMDB à demander. */
-export function RequestSection({ q }: { q: string }) {
+/**
+ * Suggestions TMDB à demander, sous les résultats de la recherche (page Recherche et Catalogue).
+ * Sans résultat dans Magi-Stream : toutes les suggestions. Avec des résultats : 6 suggestions, pour le cas
+ * « j'ai trouvé One Piece mais je voulais One Piece Gold ».
+ */
+export function RequestSection({ q, hasResults = false }: { q: string; hasResults?: boolean }) {
   const [selected, setSelected] = useState<RequestableTitle | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ["search-requestable", q],
     queryFn: () => searchRequestable(q),
@@ -248,8 +253,11 @@ export function RequestSection({ q }: { q: string }) {
     staleTime: 5 * 60_000,
   });
 
+  useEffect(() => setShowAll(false), [q]);
+
   if (isLoading) {
-    return (
+    // Avec des résultats déjà affichés, on n'ajoute pas de bruit en attendant
+    return hasResults ? null : (
       <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
         <Loader2 className="w-3.5 h-3.5 animate-spin" /> Recherche de suggestions...
       </span>
@@ -257,17 +265,32 @@ export function RequestSection({ q }: { q: string }) {
   }
   if (!data?.length) return null;
 
+  const limit = hasResults && !showAll ? 6 : data.length;
+  const items = data.slice(0, limit);
+
   return (
-    <section>
-      <h2 className="font-display font-extrabold text-xl mb-1">Pas encore sur Magi-Stream</h2>
+    <section className={hasResults ? "mt-12 pt-8 border-t border-border-subtle" : ""}>
+      <h2 className="font-display font-extrabold text-xl mb-1">
+        {hasResults ? "Tu cherches autre chose ?" : "Pas encore sur Magi-Stream"}
+      </h2>
       <p className="text-sm text-muted-foreground font-body mb-5">
-        Fais la demande : on t'avertit dès que le titre est disponible.
+        {hasResults
+          ? "Ces titres ne sont pas encore disponibles. Fais la demande, on t'avertit dès qu'ils arrivent."
+          : "Fais la demande : on t'avertit dès que le titre est disponible."}
       </p>
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-        {data.map((it) => (
+        {items.map((it) => (
           <RequestCard key={`${it.media_type}-${it.tmdb_id}`} item={it} onOpen={() => setSelected(it)} />
         ))}
       </div>
+      {limit < data.length && (
+        <button
+          onClick={() => setShowAll(true)}
+          className="mt-5 mx-auto flex items-center justify-center rounded-full border border-border-subtle bg-surface px-5 py-2 text-sm font-body font-semibold hover:bg-surface-2"
+        >
+          Voir plus de suggestions
+        </button>
+      )}
       <RequestDrawer item={selected} onClose={() => setSelected(null)} />
     </section>
   );

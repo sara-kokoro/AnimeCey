@@ -14,10 +14,13 @@ quand le bot y est désactivé.
 from __future__ import annotations
 
 import asyncio
+import html
 import io
 import logging
 import re
+import unicodedata
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from urllib.parse import quote
 
 import httpx
@@ -33,6 +36,7 @@ from services.missing_requests import normalize
 logger = logging.getLogger(__name__)
 
 POSTER = "https://image.tmdb.org/t/p/w342"
+POSTER_BIG = "https://image.tmdb.org/t/p/w500"
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s.]{2,}$")
 TG_RE = re.compile(r"^@?([A-Za-z][A-Za-z0-9_]{4,31})$")
 CHANNELS = ("email", "telegram")  # WhatsApp : bientôt
@@ -56,9 +60,63 @@ def _title(item: dict) -> str:
     return (item.get("title") or item.get("name") or "").strip()
 
 
+def _norm(t: str) -> str:
+    t = unicodedata.normalize("NFD", t or "")
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn").lower()
+    return re.sub(r"[^a-z0-9 ]+", " ", t).strip()
+
+
+def _variants(q: str) -> list[str]:
+    """La recherche telle quelle, puis des versions plus courtes qui rattrapent une faute de frappe."""
+    n = _norm(q)
+    out = [q.strip()]
+    if len(n) >= 5:
+        out.append(n[:-1])  # faute sur la dernière lettre : « naruro »
+    words = n.split()
+    if len(words) >= 2 and len(words[0]) >= 3:
+        out.append(words[0])  # « one pece » → « one », classé ensuite par ressemblance
+    return list(dict.fromkeys(v for v in out if v))[:3]
+
+
+def _ratio(qn: str, item: dict) -> float:
+    best = 0.0
+    for name in (_title(item), item.get("original_title") or item.get("original_name") or ""):
+        nn = _norm(name)
+        if not nn:
+            continue
+        r = SequenceMatcher(None, qn, nn).ratio()
+        if qn and qn in nn:
+            r = max(r, 0.8)
+        best = max(best, r)
+    return best
+
+
 async def search_requestable(db: AsyncSession, q: str) -> list[dict]:
-    results = await tmdb.search(q, db)
-    ids = [r["id"] for r in results if r.get("id")]
+    """Titres TMDB proches de la recherche, absents du catalogue. Tolère les fautes d'orthographe."""
+    qn = _norm(q)
+    trusted: list[dict] = []   # résultats TMDB de la recherche exacte (dans l'ordre de TMDB)
+    extras: list[dict] = []    # rattrapés par une version plus courte, gardés s'ils ressemblent assez
+    seen: set[tuple[str, int]] = set()
+    for i, variant in enumerate(_variants(q)):
+        if i > 0 and len(trusted) >= 8:
+            break
+        try:
+            found = await tmdb.search(variant, db)
+        except Exception:  # noqa: BLE001
+            continue
+        for r in found:
+            key = (r.get("media_type") or "", r.get("id") or 0)
+            if not r.get("id") or key in seen:
+                continue
+            seen.add(key)
+            if i == 0:
+                trusted.append(r)
+            elif _ratio(qn, r) >= 0.55:
+                extras.append(r)
+    extras.sort(key=lambda r: -_ratio(qn, r))
+    results = trusted + extras
+
+    ids = [r["id"] for r in results]
     if not ids:
         return []
     in_catalog = set((await db.execute(select(Anime.tmdb_id).where(Anime.tmdb_id.in_(ids)))).scalars().all())
@@ -163,13 +221,7 @@ async def create_request(
     await db.commit()
 
     if announce or row.count in MILESTONES:
-        await tg_http.notify_admins(
-            f"🙋 Nouvelle demande n°{row.id}\n« {title} »{f' ({row.year})' if row.year else ''}"
-            f" · {'film' if media_type == 'movie' else 'série'}\n"
-            f"Personnes à prévenir : {row.count}\n\n"
-            f"Ajoute-le avec /animes ou /movie, puis : /demandefait {row.id}\n"
-            f"Pour le refuser : /demandefait revoque {row.id}"
-        )
+        await send_card(db, row)
 
     return {"id": row.id, "title": title}
 
@@ -247,21 +299,132 @@ async def deliver(db: AsyncSession, row: MissingRequest, available: bool = True)
     return out
 
 
-def report_text(row: MissingRequest, res: dict, available: bool = True) -> str:
-    """Compte rendu pour l'admin : ce qui est parti tout seul, et ce qu'il doit envoyer à la main."""
-    head = f"{'✅' if available else '🚫'} n°{row.id} « {row.query} »"
-    lines = [head]
+def _esc(text: str | None) -> str:
+    return html.escape(text or "", quote=False)
+
+
+def _short(text: str, limit: int) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def report_text(row: MissingRequest, res: dict, available: bool = True, auto: bool = False) -> str:
+    """Compte rendu (HTML) pour l'admin : ce qui est parti tout seul, et ce qu'il doit envoyer à la main."""
+    mark = "✅" if available else "🚫"
+    state = "approuvée" if available else "refusée"
+    lines = [f"{mark} <b>{_esc(row.query)}</b> · n°{row.id} · {state}" + (" automatiquement" if auto else "")]
+    if auto:
+        lines.append("<i>Le titre vient d'arriver dans le catalogue.</i>")
     if res["sent"]:
         how = "avec l'affiche" if available else "texte"
-        lines.append(f"📨 Telegram envoyé ({how}) : " + ", ".join(res["sent"]))
-    for who, why in res["failed"]:
-        lines.append(f"⚠️ Telegram impossible : {who} ({why}) → écris-lui à la main")
+        lines += ["", f"📨 <b>Telegram envoyé</b> ({how}) · {len(res['sent'])}", "   " + ", ".join(_esc(x) for x in res["sent"])]
+    if res["failed"]:
+        lines += ["", "⚠️ <b>Telegram impossible</b> · écris-leur à la main"]
+        lines += [f"   {_esc(who)} <i>({_esc(why)})</i>" for who, why in res["failed"]]
     if res["emails"]:
-        lines.append("📧 À prévenir par e-mail : " + ", ".join(res["emails"]))
-        lines.append("Message à envoyer :\n" + res["text"])
-    if len(lines) == 1:
-        lines.append("Personne à prévenir.")
+        lines += ["", f"📧 <b>À prévenir par e-mail</b> · {len(res['emails'])}"]
+        lines += [f"   <code>{_esc(m)}</code>" for m in res["emails"]]
+        if len(res["emails"]) > 1:
+            lines += ["", "📋 Pour tous d'un coup :", "<code>" + _esc(", ".join(res["emails"])) + "</code>"]
+    if res["emails"] or res["failed"]:
+        lines += ["", "✉️ <b>Message à envoyer</b>", "<pre>" + _esc(res["text"]) + "</pre>"]
+    if not (res["sent"] or res["failed"] or res["emails"]):
+        lines += ["", "Personne à prévenir."]
     return "\n".join(lines)
+
+
+# ───────────────────────── La carte « demande » du bot ─────────────────────────
+#
+# Une affiche, les infos clés, les gens à contacter et les boutons. Le même message sert à tout :
+# créer la fiche, envoyer les épisodes, approuver, refuser. Les clics sont traités dans bot/handlers/demandes.py.
+
+SHOWN = 6  # contacts affichés dans la carte (le bouton « Tous les contacts » donne la suite)
+
+
+def _btn(text: str, data: str) -> dict:
+    return {"text": text, "callback_data": data}
+
+
+async def contacts(db: AsyncSession, request_id: int, only_waiting: bool = True) -> tuple[list[str], list[str]]:
+    """(@pseudos Telegram, e-mails) des personnes de cette demande."""
+    q = select(RequestSubscriber).where(RequestSubscriber.request_id == request_id).order_by(RequestSubscriber.created_at)
+    if only_waiting:
+        q = q.where(RequestSubscriber.notified_at.is_(None))
+    subs = (await db.execute(q)).scalars().all()
+    return (
+        [s.contact for s in subs if s.channel == "telegram"],
+        [s.contact for s in subs if s.channel == "email"],
+    )
+
+
+async def build_card(db: AsyncSession, row: MissingRequest, confirm: str | None = None) -> tuple[str, dict]:
+    """(légende HTML ≤ 1024 caractères, clavier). ``confirm`` : « no » (refuser ?) ou « ok » (approuver sans fiche ?)."""
+    tg, mails = await contacts(db, row.id, only_waiting=row.status == "open")
+    anime_id = None
+    if row.tmdb_id:
+        anime_id = (await db.execute(select(Anime.id).where(Anime.tmdb_id == row.tmdb_id))).scalar_one_or_none()
+
+    kind = {"movie": "🎬 Film", "tv": "📺 Série"}.get(row.media_type or "", "🔎 Recherche")
+    badge = {"done": " · ✅ Traitée", "refused": " · 🚫 Refusée"}.get(row.status, "")
+    head = [f"🙋 <b>Demande n°{row.id}</b> · {kind}{badge}"]
+    if confirm == "no":
+        head = ["⚠️ <b>Refuser cette demande ?</b>", "Les personnes en attente seront prévenues.", ""] + head
+    elif confirm == "ok":
+        head = ["⚠️ <b>Ce titre n'est pas encore dans le catalogue.</b>", "Approuver quand même ?", ""] + head
+
+    body = ["", f"<b>{_esc(row.query)}</b>" + (f" ({row.year})" if row.year else "")]
+    if row.genres:
+        body.append(" · ".join(g.strip() for g in row.genres.split(",") if g.strip()))
+    if anime_id:
+        body.append(f"📄 Fiche n°{anime_id} dans le catalogue")
+
+    def render(n: int) -> list[str]:
+        who = (
+            [f"👥 <b>{row.count} personne{'s' if row.count > 1 else ''}</b> attendent ce titre"]
+            if row.tmdb_id
+            else [f"🔎 Cherché <b>{row.count} fois</b> sur le site"]
+        )
+        if tg:
+            who.append("✈️ " + ", ".join(_esc(x) for x in tg[:n]) + (f" +{len(tg) - n}" if len(tg) > n else ""))
+        if mails:
+            who.append("📧 " + ", ".join(f"<code>{_esc(x)}</code>" for x in mails[:n]) + (f" +{len(mails) - n}" if len(mails) > n else ""))
+        return who
+
+    synopsis = ["", f"<i>{_esc(_short(row.overview or '', 230))}</i>"] if row.overview else []
+    n = SHOWN
+    while True:
+        text = "\n".join(head + body + synopsis + [""] + render(n))
+        if len(text) <= 1000 or n == 0:
+            break
+        n = max(0, n - 2) if n > 2 else 0
+        if n == 0 and len(text) > 1000:
+            synopsis = ["", f"<i>{_esc(_short(row.overview or '', 100))}</i>"] if row.overview else []
+    truncated = len(tg) > n or len(mails) > n
+
+    rows: list[list[dict]] = []
+    if confirm == "no":
+        rows.append([_btn("🚫 Oui, refuser", f"rq:nof:{row.id}"), _btn("↩️ Non", f"rq:card:{row.id}")])
+    elif confirm == "ok":
+        rows.append([_btn("✅ Oui, approuver", f"rq:okf:{row.id}"), _btn("↩️ Non", f"rq:card:{row.id}")])
+    elif row.status == "open":
+        if row.tmdb_id and anime_id:
+            rows.append([_btn("🎯 Envoyer les épisodes", f"rq:target:{row.id}")])
+        elif row.tmdb_id:
+            rows.append([_btn("➕ Créer le contenu", f"rq:create:{row.id}")])
+        rows.append([_btn("✅ Approuver", f"rq:ok:{row.id}"), _btn("🚫 Refuser", f"rq:no:{row.id}")])
+        if truncated:
+            rows.append([_btn("👥 Tous les contacts", f"rq:contacts:{row.id}")])
+        rows.append([_btn("🔄 Actualiser", f"rq:card:{row.id}")])
+    else:
+        rows.append([_btn("↩️ Rouvrir la demande", f"rq:reopen:{row.id}")])
+    return text, {"inline_keyboard": rows}
+
+
+async def send_card(db: AsyncSession, row: MissingRequest) -> None:
+    """Envoie la carte (affiche + infos + boutons) à tous les admins."""
+    text, kb = await build_card(db, row)
+    photo = f"{POSTER_BIG}{row.poster_path}" if row.poster_path else None
+    await tg_http.notify_admins(text, photo_url=photo, keyboard=kb)
 
 
 def parse_ids(args: list[str]) -> list[int]:

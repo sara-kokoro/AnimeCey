@@ -213,12 +213,9 @@ export default function Search() {
           {debounced && !animes.isLoading && (
             <>
               {total === 0 ? (
-                <>
-                  <p className="text-center text-muted-foreground font-body mb-8">
-                    Aucun résultat pour "{debounced}" dans Magi-Stream.
-                  </p>
-                  <RequestSection q={debounced} />
-                </>
+                <p className="text-center text-muted-foreground font-body mb-8">
+                  Aucun résultat pour "{debounced}" dans Magi-Stream.
+                </p>
               ) : (
                 <>
                   <AnimeGrid
@@ -229,6 +226,7 @@ export default function Search() {
                   <Pager page={page} pages={animes.data?.pages ?? 1} onChange={setPage} />
                 </>
               )}
+              {debounced.length >= 2 && !animes.isLoading && <RequestSection q={debounced} hasResults={total > 0} />}
             </>
           )}
 

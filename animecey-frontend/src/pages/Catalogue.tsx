@@ -7,6 +7,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { AnimeGrid } from "@/components/anime/AnimeGrid";
 import { FilterPills } from "@/components/catalog/FilterPills";
+import { RequestSection } from "@/components/requests/RequestSection";
 import { fetchAnimes, type AnimeFilters } from "@/api/animes";
 import type { CatalogFilters } from "@/types";
 
@@ -147,6 +148,10 @@ export default function Catalogue({ presetType, presetCategory, title, subtitle 
                 </button>
               ))}
             </div>
+          )}
+          {/* Titres à demander : proches de la recherche, absents du catalogue (fautes tolérées) */}
+          {!isLoading && filters.query && filters.query.length >= 2 && (
+            <RequestSection q={filters.query} hasResults={(data?.total ?? 0) > 0} />
           )}
         </div>
       </main>
