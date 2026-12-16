@@ -2,16 +2,18 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "@/lib/router";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Search as SearchIcon, X, Loader2, Plus } from "lucide-react";
+import { Search as SearchIcon, X, Loader2, Plus, History } from "lucide-react";
 import { toast } from "sonner";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { AnimeGrid } from "@/components/anime/AnimeGrid";
 import { CatalogGrid } from "@/components/anime/CatalogGrid";
+import { RequestSection } from "@/components/requests/RequestSection";
 import { getApiError } from "@/api/axios";
 import { fetchAnimes } from "@/api/animes";
 import { openCatalogTitle, searchCatalog, type CatalogItem } from "@/api/catalog";
 import { useAuthStore } from "@/stores/auth";
+import { addSearch, clearHistory, loadHistory, removeSearch } from "@/lib/searchHistory";
 
 const PAGE_SIZE = 24;
 // Seul ce compte peut ajouter un animé (le serveur le vérifie aussi).
@@ -62,6 +64,17 @@ export default function Search() {
   const [page, setPage] = useState(1);
   const [catPage, setCatPage] = useState(1);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [history, setHistory] = useState<string[]>([]);
+
+  // Lu après l'affichage (le serveur n'a pas de localStorage)
+  useEffect(() => setHistory(loadHistory()), []);
+
+  // Une recherche qui reste affichée 1,5 s est gardée dans l'historique (les 7 dernières)
+  useEffect(() => {
+    if (debounced.length < 2) return;
+    const t = setTimeout(() => setHistory(addSearch(debounced)), 1500);
+    return () => clearTimeout(t);
+  }, [debounced]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(input.trim()), 300);
@@ -157,19 +170,65 @@ export default function Search() {
           </p>
 
           {!debounced && (
-            <p className="text-center text-muted-foreground font-body py-12">
-              Tape un titre pour lancer la recherche.
-            </p>
+            <div className="py-6">
+              {history.length > 0 ? (
+                <>
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="font-display font-bold text-lg inline-flex items-center gap-2">
+                      <History className="w-5 h-5 text-primary" /> Recherches récentes
+                    </h2>
+                    <button
+                      onClick={() => setHistory(clearHistory())}
+                      className="text-sm text-muted-foreground hover:text-foreground font-body"
+                    >
+                      Tout effacer
+                    </button>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {history.map((h) => (
+                      <li key={h} className="flex items-center gap-1 rounded-xl bg-surface border border-border-subtle">
+                        <button
+                          onClick={() => setInput(h)}
+                          className="flex-1 min-w-0 text-left px-4 py-3 font-body truncate"
+                        >
+                          {h}
+                        </button>
+                        <button
+                          onClick={() => setHistory(removeSearch(h))}
+                          aria-label={`Retirer ${h}`}
+                          className="shrink-0 w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="text-center text-muted-foreground font-body py-6">Tape un titre pour lancer la recherche.</p>
+              )}
+            </div>
           )}
 
           {debounced && !animes.isLoading && (
             <>
-              <AnimeGrid
-                animes={animes.data?.items ?? []}
-                emptyMessage={`Aucun résultat pour "${debounced}"`}
-                emptyHint="Essaie un autre nom ou une partie du titre."
-              />
-              <Pager page={page} pages={animes.data?.pages ?? 1} onChange={setPage} />
+              {total === 0 ? (
+                <>
+                  <p className="text-center text-muted-foreground font-body mb-8">
+                    Aucun résultat pour "{debounced}" dans Magi-Stream.
+                  </p>
+                  <RequestSection q={debounced} />
+                </>
+              ) : (
+                <>
+                  <AnimeGrid
+                    animes={animes.data?.items ?? []}
+                    emptyMessage={`Aucun résultat pour "${debounced}"`}
+                    emptyHint="Essaie un autre nom ou une partie du titre."
+                  />
+                  <Pager page={page} pages={animes.data?.pages ?? 1} onChange={setPage} />
+                </>
+              )}
             </>
           )}
 

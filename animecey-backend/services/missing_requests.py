@@ -64,16 +64,19 @@ async def record(db: AsyncSession, query: str, source: str, via: Optional[str] =
             return
         now = datetime.now(timezone.utc)
         row = (await db.execute(select(MissingRequest).where(MissingRequest.query_norm == norm))).scalar_one_or_none()
+        # Recherches du site : comptées en silence (visibles dans /demandes). L'admin est prévenu quand
+        # quelqu'un clique « Faire la demande » sur une fiche TMDB (services/media_requests.py).
+        notify_here = source != "site"
         announce = False
         if row is None:
             db.add(MissingRequest(query=raw[:120], query_norm=norm, source=source, via=via, count=1, first_at=now, last_at=now))
-            announce = True
+            announce = notify_here
         else:
             row.count += 1
             row.last_at = now
-            if row.status == "done":  # ajouté, mais on le redemande sans rien trouver : on rouvre
+            if row.status != "open":  # ajouté ou refusé, mais on le redemande sans rien trouver : on rouvre
                 row.status = "open"
-                announce = True
+                announce = notify_here
         await db.commit()
         if announce and _may_notify():
             origin = "l'API" + (f" (clé « {via} »)" if via else "") if source == "api" else "le site / l'appli"

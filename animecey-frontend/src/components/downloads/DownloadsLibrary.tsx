@@ -34,7 +34,15 @@ interface AnimeGroup {
   size: number;
 }
 
-function group(videos: OfflineVideo[]): AnimeGroup[] {
+export type LibrarySort = "az" | "recent" | "size";
+
+function fmtTime(t: number): string {
+  const m = Math.floor(t / 60);
+  const sec = Math.floor(t % 60);
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+function group(videos: OfflineVideo[], sort: LibrarySort = "az"): AnimeGroup[] {
   const byAnime = new Map<number, OfflineVideo[]>();
   for (const v of videos) byAnime.set(v.animeId, [...(byAnime.get(v.animeId) ?? []), v]);
   return [...byAnime.entries()]
@@ -52,7 +60,14 @@ function group(videos: OfflineVideo[]): AnimeGroup[] {
         size: vids.reduce((n, v) => n + v.size, 0),
       };
     })
-    .sort((a, b) => a.title.localeCompare(b.title, "fr"));
+    .sort((a, b) => {
+      if (sort === "recent") {
+        const last = (g: AnimeGroup) => Math.max(...g.videos.map((v) => v.downloadedAt || 0));
+        return last(b) - last(a);
+      }
+      if (sort === "size") return b.size - a.size;
+      return a.title.localeCompare(b.title, "fr");
+    });
 }
 
 /** Vignette : affiche TMDB enregistrée, sinon la vignette d'un épisode, sinon une icône. */
@@ -77,10 +92,14 @@ interface Props {
   onPlay: (v: OfflineVideo) => void;
   /** Supprime ces épisodes (déjà confirmé par l'utilisateur). */
   onDelete: (episodeIds: number[]) => Promise<void>;
+  /** Ordre des animés (par défaut : A → Z). */
+  sort?: LibrarySort;
+  /** Position de reprise (secondes) par épisode, affichée sous l'épisode. */
+  positions?: Record<number, number>;
 }
 
-export function DownloadsLibrary({ videos, playingId, onPlay, onDelete }: Props) {
-  const groups = useMemo(() => group(videos), [videos]);
+export function DownloadsLibrary({ videos, playingId, onPlay, onDelete, sort = "az", positions }: Props) {
+  const groups = useMemo(() => group(videos, sort), [videos, sort]);
   const [animeId, setAnimeId] = useState<number | null>(null);
   const [season, setSeason] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -311,6 +330,9 @@ export function DownloadsLibrary({ videos, playingId, onPlay, onDelete }: Props)
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {v.language} · {fmtSize(v.size)}
                   </p>
+                  {positions?.[v.episodeId] ? (
+                    <p className="mt-0.5 text-xs font-semibold text-primary">Reprise à {fmtTime(positions[v.episodeId])}</p>
+                  ) : null}
                 </div>
                 {!selecting && (
                   <div className="shrink-0 flex items-center gap-1.5">

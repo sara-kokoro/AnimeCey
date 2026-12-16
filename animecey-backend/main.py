@@ -162,12 +162,17 @@ async def lifespan(app: FastAPI):
     from services import tmdb_releases
     tmdb_releases.start_loop()
 
+    # Demandes de titres : clôture automatique quand le titre arrive dans le catalogue
+    from services import request_autoclose
+    request_autoclose.start_loop()
+
     # Autres noms des animés (recherche floue) : rattrapage en arrière-plan
     from services import aliases as _aliases
     _aliases.start_backfill()
 
     yield
 
+    await request_autoclose.stop_loop()
     await tmdb_releases.stop_loop()
     await calendar_sync.stop_loop()
     await catalog_sync.stop_loop()
@@ -208,6 +213,7 @@ from routers import admin, anilist, animes, auth, comments, episodes, folders, n
 from routers import ads as ads_router, app_notifications as app_notifications_router, track as track_router  # noqa: E402
 from routers import calendar as calendar_router  # noqa: E402
 from routers import catalog as catalog_router  # noqa: E402
+from routers import requests as requests_router  # noqa: E402
 from routers import apikeys_admin as apikeys_admin_router, public_api as public_api_router  # noqa: E402
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
@@ -219,6 +225,7 @@ app.include_router(notifications.router, prefix="/api/notifications", tags=["Not
 app.include_router(push.router, prefix="/api/push", tags=["Push"])
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(search.router, prefix="/api/search", tags=["Search"])
+app.include_router(requests_router.router, prefix="/api/requests", tags=["Requests"])
 app.include_router(folders.router, prefix="/api/admin/folders", tags=["Admin - Folders"])
 app.include_router(apikeys_admin_router.router, prefix="/api/admin/api-keys", tags=["Admin - API keys"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])

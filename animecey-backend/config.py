@@ -71,7 +71,7 @@ class _Settings:
         "VAPID_CLAIMS_EMAIL", "admin@jessicanime.vercel.app"
     )
 
-    # Adresse publique du site (liens dans les signalements envoyés au bot)
+    # Adresse publique du site (liens dans les signalements et les messages aux demandeurs)
     SITE_URL: str = os.getenv("SITE_URL", "https://magi-stream.online").rstrip("/")
 
     # Cloudflare R2 : stockage des vignettes d'épisodes. Facultatif : sans ces variables, rien ne change.
