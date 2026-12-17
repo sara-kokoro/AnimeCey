@@ -87,7 +87,7 @@ async def _refresh(query: CallbackQuery, db, row: MissingRequest, confirm: str |
 
 
 def _kind_icon(row: MissingRequest) -> str:
-    return {"movie": "🎬", "tv": "📺"}.get(row.media_type or "", "🔎")
+    return media_requests.kind_label(row)[0]
 
 
 def register(bot: Client):
@@ -191,7 +191,8 @@ def register(bot: Client):
                 await answer("Création de la fiche…")
                 from bot.handlers.ajouter import _create  # même création que /ajouter tv:123 ou movie:123
 
-                category = "anime" if "Animation" in (row.genres or "") else "live"
+                # Le type vient de TMDB : animation japonaise = « anime » (/anime), le reste = film ou série « live » (/movie)
+                category = "anime" if media_requests.is_anime(row) else "live"
                 try:
                     await _create(row.media_type, row.tmdb_id, category)
                 except ValueError as exc:
@@ -208,14 +209,15 @@ def register(bot: Client):
                 if not anime:
                     return await answer("Crée d'abord le contenu.", show_alert=True)
                 is_film = anime.type == AnimeType.film
-                fix_target(uid, anime.id, movie_cmd=(anime.category != "anime"), is_film=is_film)
+                cmd = media_requests.command_for(row)  # « anime » ou « movie » : deux commandes différentes
+                fix_target(uid, anime.id, movie_cmd=(cmd == "movie"), is_film=is_film)
                 await answer("Cible fixée ✅")
                 what = "la vidéo" if is_film else "tes épisodes"
                 await _send_html(
                     chat_id,
-                    f"🎯 <b>{_esc(anime.title)}</b> · fiche n°{anime.id}\n\n"
+                    f"🎯 <b>{_esc(anime.title)}</b> · <b>fiche n°{anime.id}</b>\n\n"
                     f"Envoie maintenant {what} (fichiers ou transferts) : ils seront rangés dans cette fiche pendant 3 h.\n"
-                    f"Langue forcée : /{'movie' if anime.category != 'anime' else 'anime'} {anime.id} VF  (ou VOSTFR)\n\n"
+                    f"Langue forcée : <code>/{cmd} {anime.id} VF</code>  (ou VOSTFR)\n\n"
                     f"Quand c'est terminé, reviens sur la carte de la demande et touche ✅ Approuver.",
                 )
                 return

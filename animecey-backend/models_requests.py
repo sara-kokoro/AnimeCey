@@ -30,6 +30,7 @@ class MissingRequest(Base):
     poster_path: Mapped[str | None] = mapped_column(String(200), nullable=True)
     overview: Mapped[str | None] = mapped_column(Text, nullable=True)
     genres: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    orig_lang: Mapped[str | None] = mapped_column(String(8), nullable=True)  # langue d'origine TMDB (« ja » = animé)
     first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 

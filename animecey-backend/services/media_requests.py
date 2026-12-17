@@ -198,6 +198,7 @@ async def create_request(
     row.poster_path = d.get("poster_path")
     row.overview = (d.get("overview") or "").strip() or None
     row.genres = genres
+    row.orig_lang = (d.get("original_language") or None)
     if row.status != "open":
         row.status = "open"  # redemandé après traitement ou refus : on rouvre
         announce = True
@@ -341,6 +342,29 @@ def report_text(row: MissingRequest, res: dict, available: bool = True, auto: bo
 SHOWN = 6  # contacts affichés dans la carte (le bouton « Tous les contacts » donne la suite)
 
 
+def is_anime(row: MissingRequest) -> bool:
+    """Animation japonaise (même règle que le catalogue : « anime » = animé japonais).
+
+    Les demandes d'avant l'ajout de la langue d'origine : animation = anime, comme avant.
+    """
+    return "Animation" in (row.genres or "") and (row.orig_lang in (None, "ja"))
+
+
+def command_for(row: MissingRequest) -> str:
+    """Commande pour envoyer les fichiers : « anime » = série d'animation japonaise ; « movie » = tout film
+    (même d'animation) et les séries en prise de vue réelle. /movie et /anime ne se comportent pas pareil."""
+    return "anime" if row.media_type == "tv" and is_anime(row) else "movie"
+
+
+def kind_label(row: MissingRequest) -> tuple[str, str]:
+    """(icône, nom du type) d'après TMDB : 🎌 Anime, 🎬 Film, 📺 Série, 🎌 Anime · Film (film d'animation japonais)."""
+    if row.media_type not in ("movie", "tv"):
+        return "🔎", "Recherche"
+    if is_anime(row):
+        return "🎌", "Anime · Film" if row.media_type == "movie" else "Anime"
+    return ("🎬", "Film") if row.media_type == "movie" else ("📺", "Série")
+
+
 def _btn(text: str, data: str) -> dict:
     return {"text": text, "callback_data": data}
 
@@ -363,8 +387,8 @@ async def build_card(db: AsyncSession, row: MissingRequest, confirm: str | None 
     anime_id = None
     if row.tmdb_id:
         anime_id = (await db.execute(select(Anime.id).where(Anime.tmdb_id == row.tmdb_id))).scalar_one_or_none()
-
-    kind = {"movie": "🎬 Film", "tv": "📺 Série"}.get(row.media_type or "", "🔎 Recherche")
+    icon, name = kind_label(row)
+    kind = f"{icon} {name}"
     badge = {"done": " · ✅ Traitée", "refused": " · 🚫 Refusée"}.get(row.status, "")
     head = [f"🙋 <b>Demande n°{row.id}</b> · {kind}{badge}"]
     if confirm == "no":
@@ -376,7 +400,7 @@ async def build_card(db: AsyncSession, row: MissingRequest, confirm: str | None 
     if row.genres:
         body.append(" · ".join(g.strip() for g in row.genres.split(",") if g.strip()))
     if anime_id:
-        body.append(f"📄 Fiche n°{anime_id} dans le catalogue")
+        body.append(f"📄 <b>Fiche n°{anime_id}</b> · envoi : <code>/{command_for(row)} {anime_id}</code>")
 
     def render(n: int) -> list[str]:
         who = (
@@ -408,7 +432,7 @@ async def build_card(db: AsyncSession, row: MissingRequest, confirm: str | None 
         rows.append([_btn("✅ Oui, approuver", f"rq:okf:{row.id}"), _btn("↩️ Non", f"rq:card:{row.id}")])
     elif row.status == "open":
         if row.tmdb_id and anime_id:
-            rows.append([_btn("🎯 Envoyer les épisodes", f"rq:target:{row.id}")])
+            rows.append([_btn(f"🎯 Envoyer les épisodes · fiche n°{anime_id}", f"rq:target:{row.id}")])
         elif row.tmdb_id:
             rows.append([_btn("➕ Créer le contenu", f"rq:create:{row.id}")])
         rows.append([_btn("✅ Approuver", f"rq:ok:{row.id}"), _btn("🚫 Refuser", f"rq:no:{row.id}")])

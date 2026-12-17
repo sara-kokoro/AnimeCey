@@ -44,6 +44,7 @@ _MIGRATIONS = [
     "ALTER TABLE missing_requests ADD COLUMN IF NOT EXISTS poster_path VARCHAR(200)",
     "ALTER TABLE missing_requests ADD COLUMN IF NOT EXISTS overview TEXT",
     "ALTER TABLE missing_requests ADD COLUMN IF NOT EXISTS genres VARCHAR(200)",
+    "ALTER TABLE missing_requests ADD COLUMN IF NOT EXISTS orig_lang VARCHAR(8)",
     "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS channel_search BOOLEAN NOT NULL DEFAULT false",
     "ALTER TABLE anime_seasons ADD COLUMN IF NOT EXISTS custom_name VARCHAR(255)",
     "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS can_deliver BOOLEAN NOT NULL DEFAULT false",
