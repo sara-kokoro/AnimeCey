@@ -28,7 +28,25 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export const fetchDonateConfig = () => call<DonateConfig>("/donate/config");
+/** Config des pays : on nettoie la réponse pour qu'une donnée manquante ne fasse jamais planter la page. */
+export const fetchDonateConfig = async (): Promise<DonateConfig> => {
+  const raw = await call<{ countries?: Partial<DonateCountry>[] }>("/donate/config");
+  const countries = (Array.isArray(raw?.countries) ? raw.countries : [])
+    .filter((c): c is Partial<DonateCountry> & { code: string } => !!c && typeof c.code === "string" && Array.isArray(c.operators) && c.operators.length > 0)
+    .map((c) => ({
+      code: c.code,
+      name: c.name ?? c.code,
+      dial: c.dial ?? "",
+      currency: c.currency ?? "XOF",
+      rate_fcfa: c.rate_fcfa,
+      min: Number(c.min) || 0,
+      max: Number(c.max) || 10_000_000,
+      presets: Array.isArray(c.presets) ? c.presets.map(Number).filter((n) => n > 0) : [],
+      operators: c.operators as string[],
+    }));
+  if (countries.length === 0) throw new Error("Configuration des dons indisponible.");
+  return { countries };
+};
 
 export const createDonation = (body: { amount: number; country: string; operator: string; phone: string; donor_name?: string }) =>
   call<{ id: string; status: DonationStatus; payment_url: string }>("/donate/create", { method: "POST", body: JSON.stringify(body) });

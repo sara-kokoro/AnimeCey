@@ -2,7 +2,7 @@ import { HeartHandshake } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Seo } from "@/components/Seo";
-import { Suspense, lazy } from "react";
+import { Component, Suspense, lazy, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { MobileMoneyDonation } from "@/components/donate/MobileMoneyDonation";
 
@@ -16,6 +16,33 @@ function CryptoLoading() {
       <p className="text-xs text-muted-foreground">Préparation des adresses crypto.</p>
     </div>
   );
+}
+
+/** Isole une section : si elle plante, le reste de la page reste utilisable et l'erreur est affichée. */
+class SectionBoundary extends Component<{ name: string; children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error) {
+    console.error(`[donate:${this.props.name}]`, error);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="mt-3 rounded-3xl border border-border bg-surface p-5 text-center">
+        <p className="text-sm font-bold">Cette section n'a pas pu se charger.</p>
+        <p className="mt-1 text-xs text-muted-foreground break-words">{this.state.error.message}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-3 h-10 px-5 rounded-full bg-primary text-primary-foreground text-sm font-bold"
+        >
+          Recharger la page
+        </button>
+      </div>
+    );
+  }
 }
 
 export default function Don() {
@@ -36,12 +63,16 @@ export default function Don() {
           compte. Merci d'être là&nbsp;!
         </p>
 
-        <MobileMoneyDonation className="mt-6" />
+        <SectionBoundary name="mobile-money">
+          <MobileMoneyDonation className="mt-6" />
+        </SectionBoundary>
 
         <h2 className="mt-8 font-display font-bold text-lg">Ou en cryptomonnaie</h2>
-        <Suspense fallback={<CryptoLoading />}>
-          <DonateCard className="mt-3" />
-        </Suspense>
+        <SectionBoundary name="crypto">
+          <Suspense fallback={<CryptoLoading />}>
+            <DonateCard className="mt-3" />
+          </Suspense>
+        </SectionBoundary>
       </main>
       <Footer />
     </div>

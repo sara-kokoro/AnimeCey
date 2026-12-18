@@ -56,6 +56,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Cette page n'a pas pu se charger</h1>
         <p className="mt-2 text-sm text-muted-foreground">Une erreur est survenue. Réessaie ou reviens à l'accueil.</p>
+        {error?.message && <p className="mt-2 text-xs text-muted-foreground/70 break-words">{error.message}</p>}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
