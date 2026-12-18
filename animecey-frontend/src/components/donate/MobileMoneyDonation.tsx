@@ -146,8 +146,8 @@ export function MobileMoneyDonation({ className = "" }: { className?: string }) 
   const cur = countryObj?.currency ?? "FCFA";
   const unit = unitOf(cur);
   const isFcfa = cur === "XOF" || cur === "XAF";
-  const fcfaPreview = !isFcfa && countryObj?.rate_fcfa && amount > 0 ? Math.round(amount * countryObj.rate_fcfa) : 0;
   const amount = parseInt(amountText.replace(/\D/g, ""), 10) || 0;
+  const fcfaPreview = !isFcfa && countryObj?.rate_fcfa && amount > 0 ? Math.round(amount * countryObj.rate_fcfa) : 0;
 
   // Pays par défaut : le Togo (sinon le premier)
   useEffect(() => {
