@@ -13,6 +13,7 @@ const links = [
   { to: "/series", label: "Séries" },
   { to: "/genres", label: "Genres" },
   { to: "/calendrier", label: "Calendrier" },
+  { to: "/blog", label: "Blog" },
 ];
 
 export function Navbar() {

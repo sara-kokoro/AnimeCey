@@ -22,7 +22,15 @@ export interface AdResponse {
   contact: AdContact;
 }
 
-export type AdSlotKey = "home_top" | "home_bottom" | "detail" | "watch" | "downloads" | "offline";
+export type AdSlotKey =
+  | "home_top"
+  | "home_bottom"
+  | "detail"
+  | "watch"
+  | "downloads"
+  | "offline"
+  | "blog"
+  | "blog_article";
 
 export async function fetchAd(slot: AdSlotKey): Promise<AdResponse> {
   const res = await api.get("/ads", { params: { slot } });

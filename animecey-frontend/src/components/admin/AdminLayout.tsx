@@ -8,6 +8,7 @@ import {
   Users,
   Bell,
   MessageSquare,
+  Newspaper,
   LogOut,
   Menu,
   X,
@@ -23,6 +24,7 @@ const links = [
   { to: "/admin/users", label: "Utilisateurs", icon: Users },
   { to: "/admin/broadcast", label: "Broadcast", icon: Bell },
   { to: "/admin/comments", label: "Commentaires", icon: MessageSquare },
+  { to: "/admin/blog", label: "Blog", icon: Newspaper },
 ];
 
 function SidebarContent({ username, email, onLogout }: { username: string; email: string; onLogout: () => void }) {

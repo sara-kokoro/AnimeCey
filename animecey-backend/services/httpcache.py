@@ -23,6 +23,7 @@ RULES: Tuple[Tuple[str, int], ...] = (
     ("/api/catalog/search", 60),
     ("/api/catalog/anime/", 120),
     ("/api/calendar", 300),
+    ("/api/blog", 60),
     ("/api/search", 60),
     ("/api/ads/contact", 600),
     ("/api/episodes/sizes", 120),

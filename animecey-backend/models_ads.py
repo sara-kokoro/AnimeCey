@@ -26,6 +26,8 @@ AD_SLOTS: dict[str, str] = {
     "watch": "Sous le lecteur (en ligne)",
     "downloads": "Mes téléchargements (lecteur et liste)",
     "offline": "Page hors connexion de l'app",
+    "blog": "Blog · liste des articles",
+    "blog_article": "Blog · page d'un article",
 }
 
 # Pages où une notification de l'app peut mener : clé -> libellé

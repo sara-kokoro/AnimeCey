@@ -16,6 +16,7 @@ import { CoverflowCarousel } from "@/components/home/CoverflowCarousel";
 import { PagedSlider } from "@/components/home/PagedSlider";
 import { SkeletonCard } from "@/components/ui/SkeletonCard";
 import { AdSlot } from "@/components/ads/AdSlot";
+import { LatestArticles } from "@/components/blog/LatestArticles";
 import { PushAd } from "@/components/ads/PushAd";
 import { InPagePushAd } from "@/components/ads/InPagePushAd";
 import { AppDownloadButton } from "@/components/AppDownloadButton";
@@ -190,6 +191,8 @@ export default function Home() {
             <LiveHome data={live.data} />
           </div>
         )}
+
+        <LatestArticles />
 
         <AdSlot slot="home_bottom" className="mt-10" />
 

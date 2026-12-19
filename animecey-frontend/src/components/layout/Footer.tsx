@@ -16,6 +16,7 @@ export function Footer() {
         <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-body text-muted-foreground">
           <Link to="/catalogue" className="hover:text-foreground transition-colors">Catalogue</Link>
           <Link to="/genres" className="hover:text-foreground transition-colors">Genres</Link>
+          <Link to="/blog" className="hover:text-foreground transition-colors">Blog</Link>
           <Link to="/legal" className="hover:text-foreground transition-colors">Mentions légales</Link>
           <Link to="/donate" className="hover:text-foreground transition-colors">Faire un don</Link>
           <Link to="/contact" className="hover:text-foreground transition-colors">Contact</Link>

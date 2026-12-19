@@ -15,6 +15,9 @@ const STATIC_PAGES: { path: string; priority: string; changefreq: string }[] = [
   { path: "/don", priority: "0.4", changefreq: "monthly" },
   { path: "/donate", priority: "0.5", changefreq: "monthly" },
   { path: "/pub", priority: "0.4", changefreq: "monthly" },
+  { path: "/blog", priority: "0.7", changefreq: "daily" },
+  { path: "/legal", priority: "0.2", changefreq: "yearly" },
+  { path: "/contact", priority: "0.3", changefreq: "yearly" },
 ];
 
 function esc(value: string): string {
@@ -33,11 +36,23 @@ export const Route = createFileRoute("/sitemap.xml")({
           // API injoignable : on sert quand même les pages fixes.
         }
 
+        let posts: { slug: string; updated_at: string | null }[] = [];
+        try {
+          const res = await fetch(`${API_BASE}/blog/sitemap/entries`, { signal: AbortSignal.timeout(10_000) });
+          if (res.ok) posts = await res.json();
+        } catch {
+          // blog injoignable : les articles sont simplement absents du plan du site.
+        }
+
         const urls = [
           ...STATIC_PAGES.map(
             (p) =>
               `  <url><loc>${SITE}${p.path}</loc><changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`,
           ),
+          ...posts.map((p) => {
+            const lastmod = p.updated_at ? `<lastmod>${esc(p.updated_at.slice(0, 10))}</lastmod>` : "";
+            return `  <url><loc>${SITE}/blog/${esc(p.slug)}</loc>${lastmod}<changefreq>monthly</changefreq><priority>0.6</priority></url>`;
+          }),
           ...entries.map((e) => {
             const lastmod = e.updated_at ? `<lastmod>${esc(e.updated_at.slice(0, 10))}</lastmod>` : "";
             return `  <url><loc>${SITE}/anime/${e.id}</loc>${lastmod}<changefreq>weekly</changefreq><priority>0.8</priority></url>`;

@@ -8,7 +8,7 @@ interface SeoProps {
   description: string;
   path?: string;
   image?: string;
-  type?: "website" | "video.tv_show" | "video.movie";
+  type?: "website" | "video.tv_show" | "video.movie" | "article";
   noindex?: boolean;
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }

@@ -10,6 +10,7 @@ const SLOTS = [
   "Sous le lecteur vidéo",
   "Page « Mes téléchargements » et lecteur hors ligne",
   "Page hors connexion de l'application",
+  "Liste du blog et pages d'articles",
 ];
 
 export default function Pub() {
