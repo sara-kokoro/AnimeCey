@@ -4,6 +4,9 @@ import BlogPost from "@/pages/BlogPost";
 const SITE = "https://www.magi-stream.online";
 const API_BASE = import.meta.env.VITE_API_URL ?? "https://animecey-production.up.railway.app/api";
 
+const API_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
+const absolute = (u: string | null) => (u && u.startsWith("/api/blog/media/") ? `${API_ORIGIN}${u}` : u);
+
 interface PostHead {
   slug: string;
   title: string;
@@ -30,6 +33,7 @@ export const Route = createFileRoute("/blog/$slug")({
     const p = loaderData;
     if (!p) return { meta: [{ title: "Article | Blog Magi-Stream" }, { name: "robots", content: "noindex" }] };
     const url = `${SITE}/blog/${params.slug}`;
+    const cover = absolute(p.cover_url);
     const title = `${p.title} | Blog Magi-Stream`;
     const description = p.excerpt || p.title;
     const ld = {
@@ -42,7 +46,7 @@ export const Route = createFileRoute("/blog/$slug")({
       datePublished: p.published_at ?? undefined,
       dateModified: p.updated_at ?? p.published_at ?? undefined,
       mainEntityOfPage: url,
-      ...(p.cover_url ? { image: p.cover_url } : {}),
+      ...(cover ? { image: cover } : {}),
     };
     return {
       meta: [
@@ -52,7 +56,7 @@ export const Route = createFileRoute("/blog/$slug")({
         { property: "og:description", content: description },
         { property: "og:type", content: "article" },
         { property: "og:url", content: url },
-        ...(p.cover_url ? [{ property: "og:image", content: p.cover_url }] : []),
+        ...(cover ? [{ property: "og:image", content: cover }] : []),
         { name: "twitter:card", content: "summary_large_image" },
       ],
       links: [{ rel: "canonical", href: url }],

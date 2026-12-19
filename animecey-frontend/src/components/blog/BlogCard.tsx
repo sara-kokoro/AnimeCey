@@ -1,6 +1,6 @@
 import { Newspaper } from "lucide-react";
 import { Link } from "@/lib/router";
-import type { BlogCardData } from "@/api/blog";
+import { mediaUrl, type BlogCardData } from "@/api/blog";
 
 export function formatBlogDate(iso: string | null): string {
   if (!iso) return "";
@@ -21,7 +21,7 @@ export function BlogCard({ post }: { post: BlogCardData }) {
       <div className="aspect-[16/9] bg-surface-2 overflow-hidden">
         {post.cover_url ? (
           <img
-            src={post.cover_url}
+            src={mediaUrl(post.cover_url)}
             alt=""
             loading="lazy"
             className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"

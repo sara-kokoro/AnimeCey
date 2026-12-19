@@ -8,14 +8,15 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import require_admin
 from database import get_db
-from models_blog import BlogPost
+from models_blog import BlogImage, BlogPost
 from services import httpcache
 
 router = APIRouter()        # /api/blog : public
@@ -132,6 +133,19 @@ async def sitemap_entries(db: AsyncSession = Depends(get_db)):
     return [{"slug": r.slug, "updated_at": _iso(r.updated_at or r.published_at)} for r in rows]
 
 
+@router.get("/media/{image_id}")
+async def get_media(image_id: int, db: AsyncSession = Depends(get_db)):
+    """Image d'un article (le contenu d'une image ne change jamais : cache d'un an côté navigateur)."""
+    img = (await db.execute(select(BlogImage).where(BlogImage.id == image_id))).scalar_one_or_none()
+    if not img:
+        raise HTTPException(status_code=404, detail="Image introuvable")
+    return Response(
+        content=img.data,
+        media_type=img.mime,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
+
 @router.get("/{slug}")
 async def get_post(slug: str, db: AsyncSession = Depends(get_db)):
     post = (await db.execute(select(BlogPost).where(BlogPost.slug == slug, *_visible()))).scalar_one_or_none()
@@ -174,6 +188,36 @@ async def admin_list(
         )
     ).scalars().all()
     return {"items": [_admin(p) for p in rows], "total": total, "page": page, "pages": max(1, math.ceil(total / limit))}
+
+
+_IMAGE_SIGNATURES = {
+    "image/jpeg": b"\xff\xd8\xff",
+    "image/png": b"\x89PNG",
+    "image/webp": b"RIFF",
+    "image/gif": b"GIF8",
+}
+_MAX_IMAGE_BYTES = 4 * 1024 * 1024
+
+
+@admin_router.post("/images")
+async def admin_upload_image(
+    file: UploadFile = File(...),
+    _admin_user=Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Envoie une image (JPEG, PNG, WebP ou GIF, 4 Mo max). Renvoie son adresse à coller dans l'article."""
+    data = await file.read(_MAX_IMAGE_BYTES + 1)
+    if len(data) > _MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image trop lourde (4 Mo maximum)")
+    mime = (file.content_type or "").lower()
+    signature = _IMAGE_SIGNATURES.get(mime)
+    if not signature or not data.startswith(signature):
+        raise HTTPException(status_code=422, detail="Format non pris en charge (JPEG, PNG, WebP ou GIF)")
+    img = BlogImage(mime=mime, data=data)
+    db.add(img)
+    await db.commit()
+    await db.refresh(img)
+    return {"id": img.id, "url": f"/api/blog/media/{img.id}", "size": len(data)}
 
 
 @admin_router.post("/seed")

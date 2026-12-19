@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Loader2, Newspaper, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ExternalLink, ImagePlus, Loader2, Newspaper, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminCreateBlog,
@@ -8,10 +8,12 @@ import {
   adminListBlog,
   adminSeedBlog,
   adminUpdateBlog,
+  adminUploadBlogImage,
   type BlogAdminPost,
   type BlogInput,
 } from "@/api/blog";
 import { getApiError } from "@/api/axios";
+import { prepareImage } from "@/lib/prepareImage";
 
 const EMPTY: BlogInput = {
   title: "",
@@ -45,6 +47,10 @@ export default function AdminBlog() {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<BlogAdminPost | "new" | null>(null);
   const [form, setForm] = useState<BlogInput>(EMPTY);
+  const [uploading, setUploading] = useState(false);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
 
   const { data, isLoading } = useQuery({ queryKey: ["admin-blog"], queryFn: adminListBlog });
   const posts = data?.items ?? [];
@@ -109,6 +115,43 @@ export default function AdminBlog() {
     });
     setEditing(p);
   };
+  /** Envoie l'image (réduite) et renvoie son adresse, ou null en cas d'erreur. */
+  const upload = async (file: File): Promise<string | null> => {
+    setUploading(true);
+    try {
+      const blob = await prepareImage(file);
+      const r = await adminUploadBlogImage(blob);
+      return r.url;
+    } catch (err) {
+      toast.error(getApiError(err, "Envoi de l'image impossible"));
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  /** Image dans le texte : insérée à l'endroit du curseur, avec sa légende. */
+  const addImage = async (file: File) => {
+    const url = await upload(file);
+    if (!url) return;
+    const caption = (window.prompt("Légende de l'image (facultatif) :") ?? "").replace(/[[\]\n]/g, " ").trim();
+    const md = `\n\n![${caption}](${url})\n\n`;
+    const pos = contentRef.current?.selectionStart;
+    setForm((f) => {
+      const at = typeof pos === "number" && pos <= f.content.length ? pos : f.content.length;
+      return { ...f, content: f.content.slice(0, at) + md + f.content.slice(at) };
+    });
+    toast.success("Image ajoutée dans le texte");
+  };
+
+  const addCover = async (file: File) => {
+    const url = await upload(file);
+    if (url) {
+      setForm((f) => ({ ...f, cover_url: url }));
+      toast.success("Couverture envoyée");
+    }
+  };
+
   const set = <K extends keyof BlogInput>(k: K, v: BlogInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   if (editing) {
@@ -137,16 +180,56 @@ export default function AdminBlog() {
           </div>
           <div>
             <label className="block text-sm font-body font-semibold mb-1">Contenu</label>
-            <textarea className={`${field} font-mono`} rows={16} value={form.content} onChange={(e) => set("content", e.target.value)} />
+            <textarea ref={contentRef} className={`${field} font-mono`} rows={16} value={form.content} onChange={(e) => set("content", e.target.value)} />
+            <div className="mt-2">
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => imageInputRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold disabled:opacity-50"
+              >
+                {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />} Ajouter une image dans le texte
+              </button>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void addImage(f);
+                }}
+              />
+            </div>
             <p className="mt-1 text-xs text-muted-foreground font-body">
               Titres : <code>## Titre</code> et <code>### Sous-titre</code>. Listes : <code>- point</code> ou <code>1. point</code>. Gras : <code>**texte**</code>. Lien :
-              <code> [texte](https://…)</code>. Image : <code>![description](https://…)</code>. Saute une ligne entre les paragraphes.
+              <code> [texte](https://…)</code>. Citation : <code>&gt; texte</code>. Image avec légende : <code>![légende](adresse)</code>. Saute une ligne entre les paragraphes.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-body font-semibold mb-1">Image de couverture (adresse https://…)</label>
-              <input className={field} value={form.cover_url ?? ""} onChange={(e) => set("cover_url", e.target.value)} maxLength={600} />
+              <input className={field} value={form.cover_url ?? ""} onChange={(e) => set("cover_url", e.target.value)} maxLength={600} placeholder="https://… ou envoie une image" />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => coverInputRef.current?.click()}
+                className="mt-2 inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+              >
+                <ImagePlus className="w-3.5 h-3.5" /> Envoyer une image
+              </button>
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void addCover(f);
+                }}
+              />
             </div>
             <div>
               <label className="block text-sm font-body font-semibold mb-1">Auteur</label>

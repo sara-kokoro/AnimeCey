@@ -7,7 +7,7 @@ import { Seo } from "@/components/Seo";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { BlogContent } from "@/components/blog/BlogContent";
 import { BlogCard, formatBlogDate } from "@/components/blog/BlogCard";
-import { fetchBlogPost, fetchBlogPosts } from "@/api/blog";
+import { fetchBlogPost, fetchBlogPosts, mediaUrl } from "@/api/blog";
 
 export default function BlogPost() {
   const { slug } = useParams();
@@ -33,7 +33,7 @@ export default function BlogPost() {
           title={`${post.title} | Blog Magi-Stream`}
           description={post.excerpt || post.title}
           path={`/blog/${post.slug}`}
-          image={post.cover_url ?? undefined}
+          image={post.cover_url ? mediaUrl(post.cover_url) : undefined}
           type="article"
         />
       )}
@@ -69,7 +69,7 @@ export default function BlogPost() {
 
             {post.cover_url && (
               <img
-                src={post.cover_url}
+                src={mediaUrl(post.cover_url)}
                 alt=""
                 className="mt-6 w-full rounded-2xl border border-border-subtle object-cover max-h-[420px]"
               />

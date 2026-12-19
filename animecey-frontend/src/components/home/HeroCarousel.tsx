@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Calendar, Check, Film, Info, Play, Plus, Star, Tv } from "lucide-react";
 import { Link, useNavigate } from "@/lib/router";
 import { Badge2 } from "@/components/ui/Badge2";
+import { BlogIcon } from "@/components/blog/BlogIcon";
 import { fetchFeatured } from "@/api/animes";
 import { addToWatchlist, fetchWatchlist, removeFromWatchlist } from "@/api/users";
 import { useAuthStore } from "@/stores/auth";
@@ -115,6 +116,18 @@ export function HeroCarousel() {
           <div className="absolute inset-0 bg-background/30" />
         </motion.div>
       </AnimatePresence>
+
+      {/* Raccourci vers le blog, sur le côté gauche de la vedette */}
+      <Link
+        to="/blog"
+        aria-label="Aller au blog"
+        className="absolute left-3 md:left-8 top-[108px] md:top-40 z-20 flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
+      >
+        <span className="w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 ring-2 ring-white/40 shadow-[0_8px_26px_rgba(249,115,22,0.6)] flex items-center justify-center">
+          <BlogIcon className="w-11 h-11 md:w-14 md:h-14" />
+        </span>
+        <span className="text-sm font-extrabold text-white [text-shadow:0_2px_6px_rgba(0,0,0,0.8)]">Blog</span>
+      </Link>
 
       <div className="relative z-10 mx-auto max-w-5xl px-4 pt-24 md:pt-32 pb-12 flex flex-col items-center text-center">
         <AnimatePresence mode="wait">

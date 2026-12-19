@@ -1,5 +1,14 @@
 import api from "./axios";
 
+const API_BASE: string = import.meta.env.VITE_API_URL ?? "https://yumeflowerbot.apps.mistral.run/api";
+const API_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
+
+/** Les images envoyées depuis l'admin sont stockées en « /api/blog/media/12 » : on les relie au serveur actuel. */
+export function mediaUrl(src: string | null | undefined): string {
+  if (!src) return "";
+  return src.startsWith("/api/blog/media/") ? `${API_ORIGIN}${src}` : src;
+}
+
 export interface BlogCardData {
   id: number;
   slug: string;
@@ -71,6 +80,13 @@ export async function adminUpdateBlog(id: number, body: BlogInput): Promise<Blog
 
 export async function adminDeleteBlog(id: number): Promise<void> {
   await api.delete(`/admin/blog/${id}`);
+}
+
+export async function adminUploadBlogImage(file: Blob): Promise<{ id: number; url: string }> {
+  const form = new FormData();
+  form.append("file", file, "image");
+  const res = await api.post("/admin/blog/images", form, { headers: { "Content-Type": "multipart/form-data" } });
+  return res.data;
 }
 
 export async function adminSeedBlog(): Promise<{ created: number }> {

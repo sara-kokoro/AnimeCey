@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Home, CalendarDays, LayoutGrid, CloudDownload, User } from "lucide-react";
+import { Home, CalendarDays, LayoutGrid, CloudDownload } from "lucide-react";
+import { BlogIcon } from "@/components/blog/BlogIcon";
 import { cn } from "@/lib/utils";
 
 const items = [
@@ -7,10 +8,10 @@ const items = [
   { to: "/calendrier", label: "Calendrier", icon: CalendarDays, match: (p: string) => p.startsWith("/calendrier") },
   { to: "/catalogue", label: "Catalogue", icon: LayoutGrid, center: true, match: (p: string) => p.startsWith("/catalogue") },
   { to: "/telechargements", label: "Télécharg.", icon: CloudDownload, match: (p: string) => p.startsWith("/telechargements") },
-  { to: "/profile", label: "Profil", icon: User, match: (p: string) => p.startsWith("/profile") || p.startsWith("/auth") },
+  { to: "/blog", label: "Blog", icon: null, match: (p: string) => p.startsWith("/blog") },
 ] as const;
 
-/** Fixed mobile bottom navigation with a raised orange Catalogue button. */
+/** Barre de navigation mobile fixe : gros boutons en gras, bouton Catalogue orange surélevé, Blog en couleurs. */
 export function BottomNav() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (pathname.startsWith("/admin")) return null;
@@ -20,27 +21,23 @@ export function BottomNav() {
       aria-label="Navigation principale"
       className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border bg-background/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="grid grid-cols-5 h-16">
+      <ul className="grid grid-cols-5 h-[72px]">
         {items.map((it) => {
           const Icon = it.icon;
           const active = it.match(pathname);
-          if ("center" in it && it.center) {
+          if ("center" in it && it.center && Icon) {
             return (
               <li key={it.label} className="flex justify-center">
-                <Link
-                  to={it.to}
-                  aria-label={it.label}
-                  className="-mt-6 flex flex-col items-center gap-1"
-                >
+                <Link to={it.to} aria-label={it.label} className="-mt-7 flex flex-col items-center gap-1">
                   <span
                     className={cn(
-                      "w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-glow ring-4 ring-background transition-transform active:scale-95",
+                      "w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-glow ring-4 ring-background transition-transform active:scale-95",
                       active && "scale-105",
                     )}
                   >
-                    <Icon className="w-6 h-6" />
+                    <Icon className="w-8 h-8" strokeWidth={2.75} />
                   </span>
-                  <span className={cn("text-[10px] font-semibold", active ? "text-primary" : "text-muted-foreground")}>
+                  <span className={cn("text-[12px] font-extrabold", active ? "text-primary" : "text-foreground/75")}>
                     {it.label}
                   </span>
                 </Link>
@@ -52,11 +49,11 @@ export function BottomNav() {
               <Link
                 to={it.to}
                 className={cn(
-                  "h-full flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors",
-                  active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                  "h-full flex flex-col items-center justify-center gap-1 text-[12px] font-extrabold transition-colors",
+                  active ? "text-primary" : "text-foreground/75 hover:text-foreground",
                 )}
               >
-                <Icon className="w-5 h-5" />
+                {Icon ? <Icon className="w-7 h-7" strokeWidth={2.75} /> : <BlogIcon className="w-8 h-8" />}
                 {it.label}
               </Link>
             </li>

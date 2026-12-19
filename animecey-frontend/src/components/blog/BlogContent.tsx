@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
+import { mediaUrl } from "@/api/blog";
 
 /**
  * Affiche le contenu d'un article écrit en Markdown simplifié, sans injecter de HTML brut :
- * titres (## et ###), listes (- et 1.), citations (>), images ![texte](https://…), **gras**, *italique*, [liens](https://…).
+ * titres (## et ###), listes (- et 1.), citations (>), images ![légende](https://…) (la légende s'affiche sous l'image),
+ * **gras**, *italique*, [liens](https://…).
  *
  * `nofollowLinks` : liens sortants marqués rel="sponsored nofollow" (article sponsorisé sans l'option « dofollow »).
  */
@@ -141,14 +143,19 @@ export function BlogContent({ content, nofollowLinks = false }: Props) {
       flushAll();
       const src = safeUrl(img[2]);
       if (src) {
+        const caption = img[1].trim();
         blocks.push(
-          <img
-            key={`i${n++}`}
-            src={src}
-            alt={img[1]}
-            loading="lazy"
-            className="w-full rounded-xl border border-border-subtle"
-          />,
+          <figure key={`i${n++}`} className="space-y-2">
+            <img
+              src={mediaUrl(src)}
+              alt={caption}
+              loading="lazy"
+              className="w-full rounded-xl border border-border-subtle"
+            />
+            {caption && (
+              <figcaption className="text-center text-sm italic text-muted-foreground">{caption}</figcaption>
+            )}
+          </figure>,
         );
       }
     } else if (ul || ol) {
