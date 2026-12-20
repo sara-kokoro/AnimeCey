@@ -17,14 +17,14 @@ export interface Wallet {
 }
 
 export const WALLETS: Wallet[] = [
-  { id: "ton", name: "TON", networks: "Réseau TON (et jettons TON)", address: "UQCnV7ridLgpX5ijC9nUezc5Xj9aqz5qvdpLuycpVLAIwe7d" },
+  { id: "ton", name: "TON", networks: "Réseau TON (et jettons TON)", address: "UQB2AtUsv6XwSC-Rd7Kcgueay5GHW_04CbcaOXw77pzAlkCX" },
   {
     id: "evm",
     name: "Ethereum et réseaux compatibles",
     networks: "Ethereum, BNB Chain, Robinhood Chain, Arbitrum, Polygon, Base, Avalanche",
-    address: "0x7D4C4a0398eac6a796eC71C658278a8F20e182FF",
+    address: "0x3dC527c09A3c7196348bFaABf1b6914E43273893",
   },
-  { id: "sol", name: "Solana", networks: "Réseau Solana", address: "4pDxQq8RNiutmmM5kYHCHPCKok6AF6ZaebT59kH2Xw8U" },
-  { id: "tron", name: "Tron", networks: "Réseau Tron (TRC-20)", address: "TGuwVYkbp4GEG85cmHFc3FtpHRTfHcnBRh" },
-  { id: "btc", name: "Bitcoin", networks: "Réseau Bitcoin", address: "bc1qqtpnrz4sts6usg294gt89sy8khl7ddezcgkdsh" },
+  { id: "sol", name: "Solana", networks: "Réseau Solana", address: "9t5phrrrxGBX2ETwKu4nawSxiBuL4ZzFzP2HvofHopuv" },
+  { id: "tron", name: "Tron", networks: "Réseau Tron (TRC-20)", address: "TP7qK2vM83PJb6KuSyYbEMgtzp1EUFHyAM" },
+  { id: "btc", name: "Bitcoin", networks: "Réseau Bitcoin", address: "bc1qcw0njn0vz05adqds33wzn8dk474lzyc0p57vdy" },
 ];

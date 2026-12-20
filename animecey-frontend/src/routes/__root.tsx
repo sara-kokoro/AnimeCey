@@ -144,7 +144,7 @@ function RootShell({ children }: { children: ReactNode }) {
           <nav aria-label="Pages principales">
             <a href="/">Accueil</a> <a href="/catalogue">Catalogue</a> <a href="/series">Séries</a>{" "}
             <a href="/films">Films</a> <a href="/films-japanime">Films d'animation japonaise</a>{" "}
-            <a href="/calendrier">Calendrier des sorties</a> <a href="/genres">Genres</a> <a href="/blog">Blog</a>
+            <a href="/calendrier">Calendrier des sorties</a> <a href="/genres">Genres</a>
           </nav>
         </div>
         {children}
