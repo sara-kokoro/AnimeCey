@@ -24,7 +24,7 @@ from difflib import SequenceMatcher
 from urllib.parse import quote
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
@@ -159,6 +159,13 @@ def _clean_contact(channel: str, contact: str) -> str:
     return "@" + m.group(1).lower()
 
 
+async def _subscriber_total(db: AsyncSession, request_id: int) -> int:
+    """Nombre de personnes inscrites à cette demande (tous canaux)."""
+    return (
+        await db.execute(select(func.count(RequestSubscriber.id)).where(RequestSubscriber.request_id == request_id))
+    ).scalar_one()
+
+
 async def create_request(
     db: AsyncSession, tmdb_id: int, media_type: str, channel: str, contact: str, user_id: int | None
 ) -> dict:
@@ -216,9 +223,11 @@ async def create_request(
     ).scalar_one_or_none()
     if sub is None:
         db.add(RequestSubscriber(request_id=row.id, channel=channel, contact=contact, user_id=user_id, created_at=now))
-        row.count += 1
     else:
         sub.notified_at = None  # redemandé : on le prévient à nouveau
+    await db.flush()
+    # Le compteur d'une demande TMDB = le nombre réel de personnes inscrites (et pas les recherches tapées à la main)
+    row.count = await _subscriber_total(db, row.id)
     await db.commit()
 
     if announce or row.count in MILESTONES:
@@ -402,9 +411,11 @@ async def build_card(db: AsyncSession, row: MissingRequest, confirm: str | None 
     if anime_id:
         body.append(f"📄 <b>Fiche n°{anime_id}</b> · envoi : <code>/{command_for(row)} {anime_id}</code>")
 
+    waiting = len(tg) + len(mails)
+
     def render(n: int) -> list[str]:
         who = (
-            [f"👥 <b>{row.count} personne{'s' if row.count > 1 else ''}</b> attendent ce titre"]
+            [f"👥 <b>{waiting} personne{'s' if waiting > 1 else ''}</b> {'attendent' if waiting > 1 else 'attend'} ce titre"]
             if row.tmdb_id
             else [f"🔎 Cherché <b>{row.count} fois</b> sur le site"]
         )

@@ -72,7 +72,8 @@ async def record(db: AsyncSession, query: str, source: str, via: Optional[str] =
             db.add(MissingRequest(query=raw[:120], query_norm=norm, source=source, via=via, count=1, first_at=now, last_at=now))
             announce = notify_here
         else:
-            row.count += 1
+            if row.tmdb_id is None:  # une demande liée à TMDB compte ses inscrits, pas les recherches tapées
+                row.count += 1
             row.last_at = now
             if row.status != "open":  # ajouté ou refusé, mais on le redemande sans rien trouver : on rouvre
                 row.status = "open"
