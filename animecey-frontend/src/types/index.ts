@@ -9,6 +9,7 @@ export interface Anime {
   synopsis: string;
   poster_url: string;
   banner_url?: string;
+  logo_url?: string | null;
   genres: string[];
   score: number;
   year: number;

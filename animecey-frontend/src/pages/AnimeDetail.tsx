@@ -34,6 +34,7 @@ export default function AnimeDetail() {
     enabled: !!id,
   });
 
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const [language, setLanguage] = useState<Language | null>(null);
   const [season, setSeason] = useState(1);
   const [reverse, setReverse] = useState(false);
@@ -233,7 +234,18 @@ export default function AnimeDetail() {
             <img src={anime.poster_url} alt={anime.title} className="w-full h-full object-cover" />
           </motion.div>
 
-          <h1 className="mt-6 font-display font-black text-3xl md:text-5xl leading-tight">{anime.title}</h1>
+          <h1 className="mt-6 font-display font-black text-3xl md:text-5xl leading-tight">
+            {anime.logo_url && failedLogo !== anime.logo_url ? (
+              <img
+                src={anime.logo_url}
+                alt={anime.title}
+                onError={() => setFailedLogo(anime.logo_url ?? null)}
+                className="mx-auto max-h-28 md:max-h-40 w-auto max-w-[80vw] md:max-w-md object-contain drop-shadow-lg"
+              />
+            ) : (
+              anime.title
+            )}
+          </h1>
           {anime.title_jp && <p className="text-muted-foreground mt-1.5 text-sm">{anime.title_jp}</p>}
 
           <div className="mt-4 flex flex-wrap justify-center gap-2 text-[11px] font-semibold">
