@@ -20,6 +20,7 @@ from config import settings
 from database import init_db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # ses logs contiennent l'URL complète, donc la clé TMDB
 logger = logging.getLogger("animecey")
 
 

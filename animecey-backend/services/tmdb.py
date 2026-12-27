@@ -40,7 +40,10 @@ async def _set_cache(db: AsyncSession, key: str, data):
         entry.cached_at = datetime.now(timezone.utc)
     else:
         db.add(TmdbCache(cache_key=key, data_json=payload, cached_at=datetime.now(timezone.utc)))
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception:  # noqa: BLE001 — une autre requête a écrit la même clé en même temps : sans gravité
+        await db.rollback()
 
 
 async def search(query: str, db: AsyncSession, language: str = "fr-FR") -> list[dict]:

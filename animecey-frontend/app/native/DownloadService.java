@@ -506,7 +506,20 @@ public class DownloadService extends Service {
         c.setConnectTimeout(30000);
         c.setReadTimeout(30000);
         try {
-            if (c.getResponseCode() != 200) throw new Exception("Source introuvable (HTTP " + c.getResponseCode() + ")");
+            int code = c.getResponseCode();
+            if (code != 200) {
+                String why = "";
+                try (InputStream es = c.getErrorStream()) {
+                    if (es != null) {
+                        ByteArrayOutputStream eb = new ByteArrayOutputStream();
+                        byte[] b = new byte[2048];
+                        int n;
+                        while ((n = es.read(b)) != -1 && eb.size() < 4096) eb.write(b, 0, n);
+                        why = new JSONObject(eb.toString("UTF-8")).optString("detail", "");
+                    }
+                } catch (Exception ignored) { /* corps absent ou illisible : on garde le code seul */ }
+                throw new Exception("Source introuvable (HTTP " + code + ")" + (why.isEmpty() ? "" : " : " + why));
+            }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream in = c.getInputStream()) {
                 byte[] b = new byte[4096];

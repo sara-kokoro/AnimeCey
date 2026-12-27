@@ -207,9 +207,9 @@ async def get_stream(
     def out(url: str, type_: Optional[str], source: str) -> dict:
         return {"episode_id": ep.id, "url": url, "type": type_, "server": source}
 
-    if server in (None, "tmcooper") and ep.stream_url:
-        return out(ep.stream_url, ep.stream_type, "tmcooper")
     if server == "tmcooper":
+        if ep.stream_url:
+            return out(ep.stream_url, ep.stream_type, "tmcooper")
         raise HTTPException(404, "Aucun lien disponible sur ce serveur pour cet épisode")
 
     if server in (None, "servcey1") and ep.servcey1_available and ep.servcey1_file_id:

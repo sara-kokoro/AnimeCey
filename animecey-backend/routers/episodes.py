@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -58,9 +60,24 @@ async def _ensure_channel_msg(ep: Episode, db: AsyncSession):
     return None
 
 
+STREAM_OPEN_TIMEOUT = float(os.getenv("STREAM_OPEN_TIMEOUT", "25"))  # secondes avant d'abandonner l'ouverture d'une vidéo
+
+
 def _public_base(request: Request) -> str:
     """URL publique du backend. Derrière le proxy, le schéma vu est parfois http:// :
     on force https (sinon le navigateur bloque la vidéo en contenu mixte)."""
+    def _public_host(h: str | None) -> str | None:
+        h = (h or "").split(",")[0].strip()
+        name = h.split(":")[0].lower()
+        if not name or name == "localhost" or re.match(r"^(0\.0\.0\.0|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", name):
+            return None  # adresse interne (proxy, conteneur) : inutilisable par le navigateur
+        return h
+
+    # L'adresse par laquelle le client est arrivé est forcément joignable : elle prime sur PUBLIC_BASE_URL,
+    # qui peut être périmée après un changement d'hébergeur.
+    host = _public_host(request.headers.get("x-forwarded-host")) or _public_host(request.headers.get("host"))
+    if host:
+        return f"https://{host}"
     base = (os.getenv("PUBLIC_BASE_URL") or str(request.base_url)).rstrip("/")
     if base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base:
         base = "https://" + base[len("http://"):]
@@ -104,7 +121,15 @@ async def _telegram_response(
         raise HTTPException(status_code=503, detail="Fichier introuvable dans le canal Telegram")
 
     try:
-        handle = await botpool.pool.open_stream(msg_id, request.headers.get("range"), _parse_range)
+        # Délai global : si Telegram ne répond pas, mieux vaut un 503 net tout de suite (le lecteur réessaie)
+        # qu'une connexion coupée par l'hébergeur sans réponse exploitable (« Serveur injoignable »).
+        handle = await asyncio.wait_for(
+            botpool.pool.open_stream(msg_id, request.headers.get("range"), _parse_range),
+            timeout=STREAM_OPEN_TIMEOUT,
+        )
+    except asyncio.TimeoutError:
+        logger.error("Telegram n'a pas répondu en %ss pour l'épisode %s", STREAM_OPEN_TIMEOUT, ep.id)
+        raise HTTPException(status_code=503, detail="Telegram met trop de temps à répondre, réessaie dans un instant")
     except botpool.RangeError as exc:
         return Response(status_code=416, headers={"Content-Range": f"bytes */{exc.size}"})
     except botpool.MediaMissing:
@@ -311,11 +336,9 @@ async def stream(
 ):
     """Renvoie l'URL de lecture.
 
-    - server=tmcooper (ou absent) : lien M3U8/MP4 résolu par TMCooper, rafraîchi
-      toutes les 30 min par la synchro ;
-    - server=servcey1/2 : anciens serveurs (Telegram / Byse) s'ils sont dispo ;
-      sinon on retombe sur le lien TMCooper de l'épisode s'il existe, pour que
-      un front qui demande encore servcey1 continue de fonctionner.
+    - sans server : servcey1 (Telegram), puis servcey2 (Byse), puis TMCooper en dernier recours ;
+    - server=servcey1/2 : ce serveur s'il est dispo, sinon le lien TMCooper s'il existe ;
+    - server=tmcooper : lien M3U8/MP4 résolu par TMCooper, rafraîchi toutes les 30 min par la synchro.
     """
     result = await db.execute(select(Episode).where(Episode.id == episode_id))
     ep = result.scalar_one_or_none()
@@ -330,9 +353,8 @@ async def stream(
             raise HTTPException(status_code=404, detail="Aucun lien TMCooper pour cet épisode")
         return _tmcooper_response()
 
-    if server is None and ep.stream_url:
-        return _tmcooper_response()
-
+    # Sans serveur demandé : d'abord les fichiers hébergés par MagiStream, TMCooper seulement en dernier recours
+    # (ses liens sont souvent périmés : une vidéo qui ne démarre pas vient souvent de là).
     if server in (None, "servcey1") and ep.servcey1_available and ep.servcey1_file_id:
         token = make_token(episode_id)
         return StreamResponse(url=f"{_public_base(request)}/api/episodes/{episode_id}/video?t={token}", type="mp4")
@@ -344,6 +366,10 @@ async def stream(
     if ep.stream_url:
         return _tmcooper_response()
 
+    if server == "servcey1":
+        if ep.servcey1_available and not ep.servcey1_file_id:
+            raise HTTPException(status_code=404, detail="Épisode marqué disponible mais sans fichier servcey1 (à renvoyer)")
+        raise HTTPException(status_code=404, detail="Aucun fichier servcey1 pour cet épisode")
     raise HTTPException(status_code=404, detail="Aucune source de lecture disponible pour cet épisode")
 
 

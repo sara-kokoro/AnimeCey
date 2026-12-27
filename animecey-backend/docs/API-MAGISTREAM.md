@@ -14,13 +14,13 @@ Vous avez reçu deux choses :
 
 | Élément | Exemple |
 |---|---|
-| **Adresse de l'API** (lien serveur + `/api/v1`) | `https://yumeflowerbot.apps.mistral.run/api/v1` |
+| **Adresse de l'API** (lien serveur + `/api/v1`) | `https://yumeflowerbot.cloud.mistral.run/api/v1` |
 | **Clé d'API** | `mgs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` |
 
 Premier appel, pour vérifier que votre clé fonctionne (`can_deliver` et `extended_search` indiquent ce que votre clé a le droit de faire) :
 
 ```bash
-curl "https://yumeflowerbot.apps.mistral.run/api/v1/me" \
+curl "https://yumeflowerbot.cloud.mistral.run/api/v1/me" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -30,7 +30,7 @@ Réponse :
 {
   "name": "Jean",
   "prefix": "mgs_AbC123xY",
-  "base_url": "https://yumeflowerbot.apps.mistral.run/api/v1",
+  "base_url": "https://yumeflowerbot.cloud.mistral.run/api/v1",
   "can_deliver": true,
   "extended_search": true,
   "rate_limit_per_min": 60,
@@ -102,7 +102,7 @@ Toutes les routes renvoient du JSON. Les routes `POST` sont indiquées.
 | `limit` | Résultats par page (défaut : 20, maximum : 50) | `limit=10` |
 
 ```bash
-curl "https://yumeflowerbot.apps.mistral.run/api/v1/animes?q=naruto&sort=score&limit=5" \
+curl "https://yumeflowerbot.cloud.mistral.run/api/v1/animes?q=naruto&sort=score&limit=5" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -172,7 +172,7 @@ Renvoie les mêmes champs que ci-dessus, plus la liste détaillée des **saisons
 Les épisodes sont triés par saison, puis par numéro d'épisode.
 
 ```bash
-curl "https://yumeflowerbot.apps.mistral.run/api/v1/animes/16/episodes?season=1&language=VOSTFR" \
+curl "https://yumeflowerbot.cloud.mistral.run/api/v1/animes/16/episodes?season=1&language=VOSTFR" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -216,16 +216,16 @@ Renvoie l'adresse à donner à votre lecteur vidéo.
 | `server` | Facultatif. Forcer un serveur de lecture : `tmcooper`, `servcey1` ou `servcey2`. Sans lui, MagiStream choisit le meilleur disponible. |
 
 ```bash
-curl "https://yumeflowerbot.apps.mistral.run/api/v1/episodes/1042/stream" \
+curl "https://yumeflowerbot.cloud.mistral.run/api/v1/episodes/1042/stream" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
 ```json
 {
   "episode_id": 1042,
-  "url": "https://.../master.m3u8",
-  "type": "m3u8",
-  "server": "tmcooper"
+  "url": "https://yumeflowerbot.cloud.mistral.run/api/episodes/1042/video?t=...",
+  "type": "mp4",
+  "server": "servcey1"
 }
 ```
 
@@ -259,7 +259,7 @@ C'est la route à utiliser pour répondre à une demande d'utilisateur (un bot, 
 | `limit` | Nombre maximum de résultats (défaut : 10, maximum : 30) | `limit=5` |
 
 ```bash
-curl "https://yumeflowerbot.apps.mistral.run/api/v1/search?q=narcos%20saison%203%20episode%204%20vf&type=serie" \
+curl "https://yumeflowerbot.cloud.mistral.run/api/v1/search?q=narcos%20saison%203%20episode%204%20vf&type=serie" \
   -H "X-API-Key: mgs_VOTRE_CLE"
 ```
 
@@ -332,7 +332,7 @@ Fait envoyer par **@AnimeCey_Bot** le fichier dans une conversation Telegram. L'
 - Il y a un quota par jour et par clé (100 par défaut).
 
 ```bash
-curl -X POST "https://yumeflowerbot.apps.mistral.run/api/v1/files/812/deliver" \
+curl -X POST "https://yumeflowerbot.cloud.mistral.run/api/v1/files/812/deliver" \
   -H "X-API-Key: mgs_VOTRE_CLE" \
   -H "Content-Type: application/json" \
   -d '{"chat_id": 123456789}'
@@ -356,7 +356,7 @@ Fait envoyer par **@AnimeCey_Bot** le fichier d'un épisode dans une conversatio
 - Il y a un quota par jour et par clé (100 par défaut).
 
 ```bash
-curl -X POST "https://yumeflowerbot.apps.mistral.run/api/v1/episodes/1042/deliver" \
+curl -X POST "https://yumeflowerbot.cloud.mistral.run/api/v1/episodes/1042/deliver" \
   -H "X-API-Key: mgs_VOTRE_CLE" \
   -H "Content-Type: application/json" \
   -d '{"chat_id": 123456789}'
@@ -445,7 +445,7 @@ Les erreurs ont ce format :
 ```python
 import requests
 
-BASE = "https://yumeflowerbot.apps.mistral.run/api/v1"   # à modifier si MagiStream change de serveur
+BASE = "https://yumeflowerbot.cloud.mistral.run/api/v1"   # à modifier si MagiStream change de serveur
 HEADERS = {"X-API-Key": "mgs_VOTRE_CLE"}
 
 # Chercher un titre
@@ -475,7 +475,7 @@ print(r.json()["url"], r.json()["type"])
 ```python
 import requests
 
-BASE = "https://yumeflowerbot.apps.mistral.run/api/v1"
+BASE = "https://yumeflowerbot.cloud.mistral.run/api/v1"
 HEADERS = {"X-API-Key": "mgs_VOTRE_CLE"}
 
 
@@ -506,7 +506,7 @@ def repondre(demande: str, chat_id: int, type_: str = "auto") -> str:
 ### JavaScript (Node.js)
 
 ```js
-const BASE = "https://yumeflowerbot.apps.mistral.run/api/v1"; // à modifier si MagiStream change de serveur
+const BASE = "https://yumeflowerbot.cloud.mistral.run/api/v1"; // à modifier si MagiStream change de serveur
 const headers = { "X-API-Key": process.env.MAGISTREAM_KEY };
 
 const res = await fetch(`${BASE}/animes?q=naruto&limit=5`, { headers });

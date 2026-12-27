@@ -408,6 +408,9 @@ class BotPool:
                 last_exc = exc
                 self._penalize(h, exc, msg_id)
                 continue
+            except BaseException:  # annulation (délai dépassé, navigateur parti) : on libère le bot avant de remonter
+                lease.release()
+                raise
 
             h.served += 1
             h.fail_streak = 0
