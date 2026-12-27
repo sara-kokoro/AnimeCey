@@ -14,7 +14,7 @@ import math
 from typing import AsyncGenerator
 
 from pyrogram import Client, raw
-from pyrogram.errors import AuthBytesInvalid
+from pyrogram.errors import AuthBytesInvalid, FloodWait
 from pyrogram.file_id import FileId, FileType, ThumbnailSource
 from pyrogram.session import Auth, Session
 from pyrogram.types import Message
@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 _session_locks: dict[int, asyncio.Lock] = {}
 
 
+PART_TIMEOUT = float(__import__("os").getenv("STREAM_PART_TIMEOUT", "15"))  # secondes d'attente par bloc
+PART_RETRIES = max(1, int(__import__("os").getenv("STREAM_PART_RETRIES", "4")))  # essais par bloc avant d'abandonner
 PREFETCH = max(1, int(__import__("os").getenv("STREAM_PREFETCH", "4")))  # blocs demandés d'avance
 
 
@@ -138,10 +140,30 @@ async def yield_file(
     # Maintenant PREFETCH blocs sont en vol en même temps, ce qui multiplie le débit.
     import asyncio
 
+    async def _get_part(off: int):
+        """Un bloc du fichier, avec reprises.
+
+        media_session.send() abandonne après 15 s sans réponse (« Request timed out ») et, avant, ce seul bloc
+        lent coupait toute la vidéo en plein milieu. Maintenant on redemande ce bloc quelques fois.
+        """
+        last_exc: BaseException | None = None
+        for attempt in range(PART_RETRIES):
+            try:
+                return await media_session.send(
+                    raw.functions.upload.GetFile(location=location, offset=off, limit=chunk_sz),
+                    timeout=PART_TIMEOUT,
+                )
+            except FloodWait as exc:
+                last_exc = exc
+                await asyncio.sleep(min(int(getattr(exc, "value", 1) or 1), 5))
+            except (TimeoutError, ConnectionError, OSError) as exc:
+                last_exc = exc
+                logger.warning("Telegram : bloc à %s non reçu (%s), essai %d/%d", off, type(exc).__name__, attempt + 1, PART_RETRIES)
+                await asyncio.sleep(0.5 * (attempt + 1))
+        raise last_exc  # type: ignore[misc]
+
     def _fetch(off: int):
-        return asyncio.ensure_future(
-            media_session.send(raw.functions.upload.GetFile(location=location, offset=off, limit=chunk_sz))
-        )
+        return asyncio.ensure_future(_get_part(off))
 
     pending: list = []
     next_offset = offset
