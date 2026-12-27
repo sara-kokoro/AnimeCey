@@ -231,9 +231,10 @@ export function ServCeyPlayer({
     const onWaiting = () => setWaiting(true);
     const onCanPlay = () => setWaiting(false);
     const onErr = () => {
-      // Serveur qui se réveille (hébergeur gratuit) ou Telegram occupé : 2 réessais automatiques.
-      if (autoRetries.current < 2) {
-        const delay = autoRetries.current === 0 ? 2500 : 6000;
+      // Serveur qui se réveille (hébergeur gratuit) ou Telegram lent : 4 réessais automatiques, de plus en plus espacés.
+      const RETRY_DELAYS = [2500, 6000, 10000, 15000];
+      if (autoRetries.current < RETRY_DELAYS.length) {
+        const delay = RETRY_DELAYS[autoRetries.current];
         autoRetries.current += 1;
         setWaiting(true);
         window.setTimeout(() => setRetryKey((k) => k + 1), delay);
@@ -242,15 +243,40 @@ export function ServCeyPlayer({
       setError(true);
       setWaiting(false);
       onReady?.();
-      // On interroge le serveur pour afficher la vraie cause (403, 503...).
-      fetch(src, { headers: { Range: "bytes=0-0" } })
+
+      // Pourquoi ça a échoué ? Le navigateur donne un code, et on interroge le serveur pour voir ce qu'il répond.
+      const MEDIA_CODES: Record<number, string> = {
+        1: "chargement annulé",
+        2: "erreur réseau pendant le chargement",
+        3: "vidéo illisible (décodage)",
+        4: "format ou source non pris en charge",
+      };
+      const me = v.error;
+      const mediaWhy = me ? `${MEDIA_CODES[me.code] ?? "cause inconnue"} (code ${me.code})` : "cause inconnue";
+      let host = "";
+      try { host = new URL(src, window.location.href).host; } catch { /* adresse relative */ }
+      const ctrl = new AbortController();
+      const killer = window.setTimeout(() => ctrl.abort(), 15000);
+      fetch(src, { headers: { Range: "bytes=0-0" }, signal: ctrl.signal })
         .then(async (r) => {
-          if (r.ok) { setErrorInfo("Le serveur répond, mais le navigateur n'a pas pu lire ce format."); return; }
+          window.clearTimeout(killer);
+          if (r.ok) {
+            setErrorInfo(`Le serveur répond (HTTP ${r.status}, ${r.headers.get("content-type") ?? "type inconnu"}) mais la lecture a échoué : ${mediaWhy}.`);
+            return;
+          }
           let detail = "";
           try { detail = ((await r.json()) as { detail?: string }).detail ?? ""; } catch { /* pas de JSON */ }
           setErrorInfo(`Erreur ${r.status}${detail ? ` — ${detail}` : ""}`);
         })
-        .catch(() => setErrorInfo("Serveur injoignable (hors ligne ou en cours de démarrage)."));
+        .catch((e: unknown) => {
+          window.clearTimeout(killer);
+          const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+          setErrorInfo(
+            (e as { name?: string })?.name === "AbortError"
+              ? `Le serveur ${host} met plus de 15 s à répondre (Telegram lent ?). Lecteur : ${mediaWhy}.`
+              : `Serveur ${host} injoignable depuis cet appareil${offline ? " (appareil hors ligne)" : ""}. Lecteur : ${mediaWhy}.`,
+          );
+        });
     };
     const onEnd = () => {
       setPlaying(false);
