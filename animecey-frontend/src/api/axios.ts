@@ -3,7 +3,7 @@ import axios from "axios";
 const API_BASE = import.meta.env.VITE_API_URL ?? "https://yumeflowerbot.apps.mistral.run/api";
 
 /** Serveur de secours : utilisé automatiquement si le principal ne répond pas (panne, plus de crédit…). */
-const FALLBACK_BASE: string = (import.meta.env.VITE_API_FALLBACK_URL as string | undefined) ?? "https://yumeflowerbot.koyeb.app/api";
+const FALLBACK_BASE: string = (import.meta.env.VITE_API_FALLBACK_URL as string | undefined) ?? "https://animecey-cdv6.onrender.com/api";
 let fallbackUntil = 0; // tant que Date.now() < fallbackUntil, on parle directement au serveur de secours
 const FALLBACK_MS = 2 * 60_000; // puis on réessaie le serveur principal
 
