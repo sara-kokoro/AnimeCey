@@ -22,6 +22,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { DownloadAdModal } from "@/components/ads/DownloadAdModal";
 import { registerAppSw } from "@/lib/pwaRegister";
 import { syncNativeDownloads } from "@/stores/downloads";
+import { DownloadDiagnostic } from "@/components/downloads/DownloadDiagnostic"; // TEMPORAIRE
 import { CommunityPopup } from "@/components/CommunityPopup";
 
 function NotFoundComponent() {
@@ -168,6 +169,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
+        <DownloadDiagnostic />
         <AppAds />
         <Sonner />
         <div className="pb-20 md:pb-0">
