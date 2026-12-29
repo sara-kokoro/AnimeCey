@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import AnimeDetail from "@/pages/AnimeDetail";
+import AnimeDetail from "@/components/screens/AnimeDetail";
 import type { Anime } from "@/types";
 
 const SITE = "https://www.magi-stream.online";

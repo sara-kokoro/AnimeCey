@@ -23,6 +23,7 @@ import { DownloadAdModal } from "@/components/ads/DownloadAdModal";
 import { registerAppSw } from "@/lib/pwaRegister";
 import { syncNativeDownloads } from "@/stores/downloads";
 import { DownloadDiagnostic } from "@/components/downloads/DownloadDiagnostic"; // TEMPORAIRE
+import { SurpriseMe } from "@/components/discovery/SurpriseMe";
 import { CommunityPopup } from "@/components/CommunityPopup";
 
 function NotFoundComponent() {
@@ -57,7 +58,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Cette page n'a pas pu se charger</h1>
         <p className="mt-2 text-sm text-muted-foreground">Une erreur est survenue. Réessaie ou reviens à l'accueil.</p>
-        {error?.message && <p className="mt-2 text-xs text-muted-foreground/70 break-words">{error.message}</p>}
+        {error instanceof Error && <p className="mt-2 text-xs text-muted-foreground/70 break-words">{error.message}</p>}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
@@ -88,12 +89,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Magi-Stream : animés en streaming VF et VOSTFR gratuit, films et séries" },
       {
         name: "description",
-        content: "Magi-Stream (Magi Stream) : animés en streaming VF et VOSTFR gratuit, films et séries en HD, sur le site et l'application Android.",
+        content: "Un écran. Tous tes univers. Animés, films et séries : explore Magi-Stream et son journal.",
       },
       { name: "author", content: "Magi-Stream" },
       { name: "google-site-verification", content: "ZbxEK1gCea-RkCx-QMlKBKjWUKeY1LIo4s0q5SYlrTo" },
       { name: "theme-color", content: "#0b0b0b" },
       { property: "og:site_name", content: "Magi-Stream" },
+      { property: "og:title", content: "Magi-Stream — Un écran. Tous tes univers." },
+      { property: "og:description", content: "Animés, films, séries et histoires à partager. Explore tous tes univers sur Magi-Stream." },
       { property: "og:locale", content: "fr_FR" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -178,6 +181,7 @@ function RootComponent() {
         <BottomNav />
         <DownloadAdModal />
         <CommunityPopup />
+        <SurpriseMe />
       </TooltipProvider>
     </QueryClientProvider>
   );

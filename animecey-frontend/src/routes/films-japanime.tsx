@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Catalogue from "@/pages/Catalogue";
+import Catalogue from "@/components/screens/Catalogue";
 
 export const Route = createFileRoute("/films-japanime")({
   ssr: false,

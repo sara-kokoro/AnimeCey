@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Telechargements from "@/pages/Telechargements";
+import Telechargements from "@/components/screens/Telechargements";
 
 export const Route = createFileRoute("/telechargements")({
   ssr: false,

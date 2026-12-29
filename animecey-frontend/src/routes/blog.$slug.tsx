@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import BlogPost from "@/pages/BlogPost";
+import BlogPost from "@/components/screens/BlogPost";
 
 const SITE = "https://www.magi-stream.online";
-const API_BASE = import.meta.env.VITE_API_URL ?? "https://yumeflowerbot.cloud.mistral.run/api";
+const API_BASE = import.meta.env.VITE_API_URL ?? "https://legal-marilin-vianney-001f1b1c.koyeb.app/api";
 
 const API_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
 const absolute = (u: string | null) => (u && u.startsWith("/api/blog/media/") ? `${API_ORIGIN}${u}` : u);

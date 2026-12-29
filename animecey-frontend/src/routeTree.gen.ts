@@ -14,23 +14,34 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CalendrierRouteImport } from './routes/calendrier'
 import { Route as CatalogueRouteImport } from './routes/catalogue'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DonRouteImport } from './routes/don'
+import { Route as DonateRouteImport } from './routes/donate'
 import { Route as FilmsRouteImport } from './routes/films'
 import { Route as FilmsJapanimeRouteImport } from './routes/films-japanime'
 import { Route as GenresRouteImport } from './routes/genres'
+import { Route as LegalRouteImport } from './routes/legal'
 import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as ParametresRouteImport } from './routes/parametres'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PubRouteImport } from './routes/pub'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SeriesRouteImport } from './routes/series'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TelechargementsRouteImport } from './routes/telechargements'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAnimesRouteImport } from './routes/admin/animes'
+import { Route as AdminBlogRouteImport } from './routes/admin/blog'
 import { Route as AdminBroadcastRouteImport } from './routes/admin/broadcast'
 import { Route as AdminCommentsRouteImport } from './routes/admin/comments'
 import { Route as AdminFoldersRouteImport } from './routes/admin/folders'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AnimeIdRouteImport } from './routes/anime.$id'
+import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as GenreSlugRouteImport } from './routes/genre.$slug'
 import { Route as WatchIdRouteImport } from './routes/watch.$id'
+import { Route as ApiPublicDataSplatRouteImport } from './routes/api/public-data.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -57,6 +68,21 @@ const CatalogueRoute = CatalogueRouteImport.update({
   path: '/catalogue',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DonRoute = DonRouteImport.update({
+  id: '/don',
+  path: '/don',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DonateRoute = DonateRouteImport.update({
+  id: '/donate',
+  path: '/donate',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilmsRoute = FilmsRouteImport.update({
   id: '/films',
   path: '/films',
@@ -72,14 +98,29 @@ const GenresRoute = GenresRouteImport.update({
   path: '/genres',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LegalRoute = LegalRouteImport.update({
+  id: '/legal',
+  path: '/legal',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotificationsRoute = NotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ParametresRoute = ParametresRouteImport.update({
+  id: '/parametres',
+  path: '/parametres',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PubRoute = PubRouteImport.update({
+  id: '/pub',
+  path: '/pub',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SearchRoute = SearchRouteImport.update({
@@ -90,6 +131,11 @@ const SearchRoute = SearchRouteImport.update({
 const SeriesRoute = SeriesRouteImport.update({
   id: '/series',
   path: '/series',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TelechargementsRoute = TelechargementsRouteImport.update({
@@ -105,6 +151,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminAnimesRoute = AdminAnimesRouteImport.update({
   id: '/animes',
   path: '/animes',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminBlogRoute = AdminBlogRouteImport.update({
+  id: '/blog',
+  path: '/blog',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminBroadcastRoute = AdminBroadcastRouteImport.update({
@@ -132,6 +183,16 @@ const AnimeIdRoute = AnimeIdRouteImport.update({
   path: '/anime/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogIndexRoute = BlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogSlugRoute = BlogSlugRouteImport.update({
+  id: '/blog/$slug',
+  path: '/blog/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GenreSlugRoute = GenreSlugRouteImport.update({
   id: '/genre/$slug',
   path: '/genre/$slug',
@@ -142,6 +203,11 @@ const WatchIdRoute = WatchIdRouteImport.update({
   path: '/watch/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicDataSplatRoute = ApiPublicDataSplatRouteImport.update({
+  id: '/api/public-data/$',
+  path: '/api/public-data/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -149,46 +215,68 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/calendrier': typeof CalendrierRoute
   '/catalogue': typeof CatalogueRoute
+  '/contact': typeof ContactRoute
+  '/don': typeof DonRoute
+  '/donate': typeof DonateRoute
   '/films': typeof FilmsRoute
   '/films-japanime': typeof FilmsJapanimeRoute
   '/genres': typeof GenresRoute
+  '/legal': typeof LegalRoute
   '/notifications': typeof NotificationsRoute
+  '/parametres': typeof ParametresRoute
   '/profile': typeof ProfileRoute
+  '/pub': typeof PubRoute
   '/search': typeof SearchRoute
   '/series': typeof SeriesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/telechargements': typeof TelechargementsRoute
   '/admin/animes': typeof AdminAnimesRoute
+  '/admin/blog': typeof AdminBlogRoute
   '/admin/broadcast': typeof AdminBroadcastRoute
   '/admin/comments': typeof AdminCommentsRoute
   '/admin/folders': typeof AdminFoldersRoute
   '/admin/users': typeof AdminUsersRoute
   '/anime/$id': typeof AnimeIdRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/genre/$slug': typeof GenreSlugRoute
   '/watch/$id': typeof WatchIdRoute
   '/admin/': typeof AdminIndexRoute
+  '/blog/': typeof BlogIndexRoute
+  '/api/public-data/$': typeof ApiPublicDataSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/calendrier': typeof CalendrierRoute
   '/catalogue': typeof CatalogueRoute
+  '/contact': typeof ContactRoute
+  '/don': typeof DonRoute
+  '/donate': typeof DonateRoute
   '/films': typeof FilmsRoute
   '/films-japanime': typeof FilmsJapanimeRoute
   '/genres': typeof GenresRoute
+  '/legal': typeof LegalRoute
   '/notifications': typeof NotificationsRoute
+  '/parametres': typeof ParametresRoute
   '/profile': typeof ProfileRoute
+  '/pub': typeof PubRoute
   '/search': typeof SearchRoute
   '/series': typeof SeriesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/telechargements': typeof TelechargementsRoute
   '/admin/animes': typeof AdminAnimesRoute
+  '/admin/blog': typeof AdminBlogRoute
   '/admin/broadcast': typeof AdminBroadcastRoute
   '/admin/comments': typeof AdminCommentsRoute
   '/admin/folders': typeof AdminFoldersRoute
   '/admin/users': typeof AdminUsersRoute
   '/anime/$id': typeof AnimeIdRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/genre/$slug': typeof GenreSlugRoute
   '/watch/$id': typeof WatchIdRoute
   '/admin': typeof AdminIndexRoute
+  '/blog': typeof BlogIndexRoute
+  '/api/public-data/$': typeof ApiPublicDataSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -197,23 +285,34 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/calendrier': typeof CalendrierRoute
   '/catalogue': typeof CatalogueRoute
+  '/contact': typeof ContactRoute
+  '/don': typeof DonRoute
+  '/donate': typeof DonateRoute
   '/films': typeof FilmsRoute
   '/films-japanime': typeof FilmsJapanimeRoute
   '/genres': typeof GenresRoute
+  '/legal': typeof LegalRoute
   '/notifications': typeof NotificationsRoute
+  '/parametres': typeof ParametresRoute
   '/profile': typeof ProfileRoute
+  '/pub': typeof PubRoute
   '/search': typeof SearchRoute
   '/series': typeof SeriesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/telechargements': typeof TelechargementsRoute
   '/admin/animes': typeof AdminAnimesRoute
+  '/admin/blog': typeof AdminBlogRoute
   '/admin/broadcast': typeof AdminBroadcastRoute
   '/admin/comments': typeof AdminCommentsRoute
   '/admin/folders': typeof AdminFoldersRoute
   '/admin/users': typeof AdminUsersRoute
   '/anime/$id': typeof AnimeIdRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/genre/$slug': typeof GenreSlugRoute
   '/watch/$id': typeof WatchIdRoute
   '/admin/': typeof AdminIndexRoute
+  '/blog/': typeof BlogIndexRoute
+  '/api/public-data/$': typeof ApiPublicDataSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -223,46 +322,68 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendrier'
     | '/catalogue'
+    | '/contact'
+    | '/don'
+    | '/donate'
     | '/films'
     | '/films-japanime'
     | '/genres'
+    | '/legal'
     | '/notifications'
+    | '/parametres'
     | '/profile'
+    | '/pub'
     | '/search'
     | '/series'
+    | '/sitemap.xml'
     | '/telechargements'
     | '/admin/animes'
+    | '/admin/blog'
     | '/admin/broadcast'
     | '/admin/comments'
     | '/admin/folders'
     | '/admin/users'
     | '/anime/$id'
+    | '/blog/$slug'
     | '/genre/$slug'
     | '/watch/$id'
     | '/admin/'
+    | '/blog/'
+    | '/api/public-data/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/calendrier'
     | '/catalogue'
+    | '/contact'
+    | '/don'
+    | '/donate'
     | '/films'
     | '/films-japanime'
     | '/genres'
+    | '/legal'
     | '/notifications'
+    | '/parametres'
     | '/profile'
+    | '/pub'
     | '/search'
     | '/series'
+    | '/sitemap.xml'
     | '/telechargements'
     | '/admin/animes'
+    | '/admin/blog'
     | '/admin/broadcast'
     | '/admin/comments'
     | '/admin/folders'
     | '/admin/users'
     | '/anime/$id'
+    | '/blog/$slug'
     | '/genre/$slug'
     | '/watch/$id'
     | '/admin'
+    | '/blog'
+    | '/api/public-data/$'
   id:
     | '__root__'
     | '/'
@@ -270,23 +391,34 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendrier'
     | '/catalogue'
+    | '/contact'
+    | '/don'
+    | '/donate'
     | '/films'
     | '/films-japanime'
     | '/genres'
+    | '/legal'
     | '/notifications'
+    | '/parametres'
     | '/profile'
+    | '/pub'
     | '/search'
     | '/series'
+    | '/sitemap.xml'
     | '/telechargements'
     | '/admin/animes'
+    | '/admin/blog'
     | '/admin/broadcast'
     | '/admin/comments'
     | '/admin/folders'
     | '/admin/users'
     | '/anime/$id'
+    | '/blog/$slug'
     | '/genre/$slug'
     | '/watch/$id'
     | '/admin/'
+    | '/blog/'
+    | '/api/public-data/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -295,17 +427,27 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CalendrierRoute: typeof CalendrierRoute
   CatalogueRoute: typeof CatalogueRoute
+  ContactRoute: typeof ContactRoute
+  DonRoute: typeof DonRoute
+  DonateRoute: typeof DonateRoute
   FilmsRoute: typeof FilmsRoute
   FilmsJapanimeRoute: typeof FilmsJapanimeRoute
   GenresRoute: typeof GenresRoute
+  LegalRoute: typeof LegalRoute
   NotificationsRoute: typeof NotificationsRoute
+  ParametresRoute: typeof ParametresRoute
   ProfileRoute: typeof ProfileRoute
+  PubRoute: typeof PubRoute
   SearchRoute: typeof SearchRoute
   SeriesRoute: typeof SeriesRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TelechargementsRoute: typeof TelechargementsRoute
   AnimeIdRoute: typeof AnimeIdRoute
+  BlogSlugRoute: typeof BlogSlugRoute
   GenreSlugRoute: typeof GenreSlugRoute
   WatchIdRoute: typeof WatchIdRoute
+  BlogIndexRoute: typeof BlogIndexRoute
+  ApiPublicDataSplatRoute: typeof ApiPublicDataSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -345,6 +487,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CatalogueRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/don': {
+      id: '/don'
+      path: '/don'
+      fullPath: '/don'
+      preLoaderRoute: typeof DonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/donate': {
+      id: '/donate'
+      path: '/donate'
+      fullPath: '/donate'
+      preLoaderRoute: typeof DonateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/films': {
       id: '/films'
       path: '/films'
@@ -366,6 +529,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GenresRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/legal': {
+      id: '/legal'
+      path: '/legal'
+      fullPath: '/legal'
+      preLoaderRoute: typeof LegalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notifications': {
       id: '/notifications'
       path: '/notifications'
@@ -373,11 +543,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/parametres': {
+      id: '/parametres'
+      path: '/parametres'
+      fullPath: '/parametres'
+      preLoaderRoute: typeof ParametresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pub': {
+      id: '/pub'
+      path: '/pub'
+      fullPath: '/pub'
+      preLoaderRoute: typeof PubRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/search': {
@@ -392,6 +576,13 @@ declare module '@tanstack/react-router' {
       path: '/series'
       fullPath: '/series'
       preLoaderRoute: typeof SeriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/telechargements': {
@@ -413,6 +604,13 @@ declare module '@tanstack/react-router' {
       path: '/animes'
       fullPath: '/admin/animes'
       preLoaderRoute: typeof AdminAnimesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/blog': {
+      id: '/admin/blog'
+      path: '/blog'
+      fullPath: '/admin/blog'
+      preLoaderRoute: typeof AdminBlogRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/broadcast': {
@@ -450,6 +648,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnimeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog/': {
+      id: '/blog/'
+      path: '/blog'
+      fullPath: '/blog/'
+      preLoaderRoute: typeof BlogIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/$slug': {
+      id: '/blog/$slug'
+      path: '/blog/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof BlogSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/genre/$slug': {
       id: '/genre/$slug'
       path: '/genre/$slug'
@@ -464,11 +676,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WatchIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public-data/$': {
+      id: '/api/public-data/$'
+      path: '/api/public-data/$'
+      fullPath: '/api/public-data/$'
+      preLoaderRoute: typeof ApiPublicDataSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AdminRouteChildren {
   AdminAnimesRoute: typeof AdminAnimesRoute
+  AdminBlogRoute: typeof AdminBlogRoute
   AdminBroadcastRoute: typeof AdminBroadcastRoute
   AdminCommentsRoute: typeof AdminCommentsRoute
   AdminFoldersRoute: typeof AdminFoldersRoute
@@ -478,6 +698,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAnimesRoute: AdminAnimesRoute,
+  AdminBlogRoute: AdminBlogRoute,
   AdminBroadcastRoute: AdminBroadcastRoute,
   AdminCommentsRoute: AdminCommentsRoute,
   AdminFoldersRoute: AdminFoldersRoute,
@@ -493,17 +714,27 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CalendrierRoute: CalendrierRoute,
   CatalogueRoute: CatalogueRoute,
+  ContactRoute: ContactRoute,
+  DonRoute: DonRoute,
+  DonateRoute: DonateRoute,
   FilmsRoute: FilmsRoute,
   FilmsJapanimeRoute: FilmsJapanimeRoute,
   GenresRoute: GenresRoute,
+  LegalRoute: LegalRoute,
   NotificationsRoute: NotificationsRoute,
+  ParametresRoute: ParametresRoute,
   ProfileRoute: ProfileRoute,
+  PubRoute: PubRoute,
   SearchRoute: SearchRoute,
   SeriesRoute: SeriesRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   TelechargementsRoute: TelechargementsRoute,
   AnimeIdRoute: AnimeIdRoute,
+  BlogSlugRoute: BlogSlugRoute,
   GenreSlugRoute: GenreSlugRoute,
   WatchIdRoute: WatchIdRoute,
+  BlogIndexRoute: BlogIndexRoute,
+  ApiPublicDataSplatRoute: ApiPublicDataSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

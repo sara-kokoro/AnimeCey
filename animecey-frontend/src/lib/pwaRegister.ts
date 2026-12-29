@@ -14,6 +14,8 @@ function isRefusedContext(): boolean {
   const host = window.location.hostname.toLowerCase();
   const firstLabel = host.split(".")[0] ?? "";
   if (PREVIEW_DOMAIN_SUFFIXES.some((d) => host.endsWith(d)) && PREVIEW_LABEL.test(firstLabel)) return true;
+  if (/^project--.+-dev\.(lovable\.app|gpt-eng\.com|gptengineer\.run)$/.test(host)) return true;
+  if (host === "id-preview--9e954a68-9b3f-4ff1-9b03-66741a672b41.lovable.app") return true;
   if (BLOCKED_HOST_SUFFIXES.some((d) => host === d.slice(1) || host.endsWith(d))) return true;
   if (new URLSearchParams(window.location.search).get("sw") === "off") return true;
   return false;
@@ -36,7 +38,11 @@ export async function registerAppSw(): Promise<void> {
     return;
   }
   try {
-    await navigator.serviceWorker.register("/sw.js");
+    const registration = await navigator.serviceWorker.register("/sw.js");
+    try {
+      const cache = await caches.open(`workbox-runtime-${registration.scope}`);
+      if (!(await cache.match(location.pathname))) await cache.add(location.pathname);
+    } catch { /* first-page caching is best effort */ }
   } catch {
     /* enregistrement impossible : l'app reste utilisable en ligne */
   }

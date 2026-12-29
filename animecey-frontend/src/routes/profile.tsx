@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Profile from "@/pages/Profile";
+import Profile from "@/components/screens/Profile";
 
 export const Route = createFileRoute("/profile")({
   ssr: false,

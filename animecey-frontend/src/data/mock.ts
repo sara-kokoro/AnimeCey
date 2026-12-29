@@ -1,8 +1,12 @@
 import type { Anime, Episode } from "@/types";
-import banner1 from "@/assets/banner-1.jpg";
-import banner2 from "@/assets/banner-2.jpg";
-import banner3 from "@/assets/banner-3.jpg";
-import banner4 from "@/assets/banner-4.jpg";
+import banner1Asset from "@/assets/banner-1.jpg.asset.json";
+const banner1 = banner1Asset.url;
+import banner2Asset from "@/assets/banner-2.jpg.asset.json";
+const banner2 = banner2Asset.url;
+import banner3Asset from "@/assets/banner-3.jpg.asset.json";
+const banner3 = banner3Asset.url;
+import banner4Asset from "@/assets/banner-4.jpg.asset.json";
+const banner4 = banner4Asset.url;
 
 const banners = [banner1, banner2, banner3, banner4];
 

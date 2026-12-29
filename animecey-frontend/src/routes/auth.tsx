@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Auth from "@/pages/Auth";
+import Auth from "@/components/screens/Auth";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,

@@ -12,8 +12,8 @@ const links = [
   { to: "/films-japanime", label: "Films Japanime" },
   { to: "/series", label: "Séries" },
   { to: "/genres", label: "Genres" },
-  { to: "/calendrier", label: "Calendrier" },
   { to: "/blog", label: "Blog" },
+  { to: "/parametres", label: "Paramètres" },
 ];
 
 export function Navbar() {
@@ -62,19 +62,19 @@ export function Navbar() {
           : "bg-gradient-to-b from-background/80 to-transparent",
       )}
     >
-      <div className="mx-auto max-w-7xl px-4 md:px-6 h-16 flex items-center justify-between">
-        <Link to="/" className="font-display font-extrabold text-2xl tracking-tight">
+      <div className="mx-auto max-w-7xl px-4 md:px-8 h-20 flex items-center justify-between">
+        <Link to="/" className="brand-wordmark font-display font-extrabold text-2xl tracking-tight">
           Magi-<span className="text-primary">Stream</span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-8">
+        <nav className="hidden md:flex items-center gap-4">
           {links.map((l) => (
             <NavLink
               key={l.to}
               to={l.to}
               className={({ isActive }) =>
                 cn(
-                  "text-sm font-body font-medium transition-colors",
+                  "text-[12px] font-body font-bold transition-colors",
                   isActive ? "text-primary" : "text-muted-foreground hover:text-foreground",
                 )
               }

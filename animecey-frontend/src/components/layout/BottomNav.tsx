@@ -1,14 +1,14 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Home, CalendarDays, LayoutGrid, CloudDownload } from "lucide-react";
+import { Home, CalendarDays, LayoutGrid, CloudDownload, Settings2 } from "lucide-react";
 import { BlogIcon } from "@/components/blog/BlogIcon";
 import { cn } from "@/lib/utils";
 
 const items = [
   { to: "/", label: "Accueil", icon: Home, match: (p: string) => p === "/" },
-  { to: "/calendrier", label: "Calendrier", icon: CalendarDays, match: (p: string) => p.startsWith("/calendrier") },
+  { to: "/blog", label: "Blog", icon: null, match: (p: string) => p.startsWith("/blog") },
   { to: "/catalogue", label: "Catalogue", icon: LayoutGrid, center: true, match: (p: string) => p.startsWith("/catalogue") },
   { to: "/telechargements", label: "Télécharg.", icon: CloudDownload, match: (p: string) => p.startsWith("/telechargements") },
-  { to: "/blog", label: "Blog", icon: null, match: (p: string) => p.startsWith("/blog") },
+  { to: "/parametres", label: "Paramètres", icon: Settings2, match: (p: string) => p.startsWith("/parametres") },
 ] as const;
 
 /** Barre de navigation mobile fixe : gros boutons en gras, bouton Catalogue orange surélevé, Blog en couleurs. */

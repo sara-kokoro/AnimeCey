@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Notifications from "@/pages/Notifications";
+import Notifications from "@/components/screens/Notifications";
 
 export const Route = createFileRoute("/notifications")({
   ssr: false,

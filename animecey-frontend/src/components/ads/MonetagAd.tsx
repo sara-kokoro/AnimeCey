@@ -8,11 +8,11 @@ import { MONETAG } from "@/config/ads";
  */
 export function MonetagAd() {
   useEffect(() => {
-    const zone = MONETAG.zone.trim();
+    const zone = MONETAG.inPagePush.zone.trim();
     if (!zone) return;
     const s = document.createElement("script");
     s.dataset.zone = zone;
-    s.src = MONETAG.src;
+    s.src = MONETAG.inPagePush.src;
     (document.body ?? document.documentElement).appendChild(s);
     return () => {
       s.remove();

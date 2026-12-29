@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Watch from "@/pages/Watch";
+import Watch from "@/components/screens/Watch";
 
 export const Route = createFileRoute("/watch/$id")({
   ssr: false,

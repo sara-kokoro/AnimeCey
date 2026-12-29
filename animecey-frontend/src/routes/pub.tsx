@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Pub from "@/pages/Pub";
+import Pub from "@/components/screens/Pub";
 
 export const Route = createFileRoute("/pub")({
   head: () => ({

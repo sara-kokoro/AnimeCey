@@ -13,8 +13,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Magi-Stream", {
       body: data.body || "",
-      icon: "/favicon.ico",
-      badge: "/favicon.ico",
+      icon: "/favicon.png",
+      badge: "/favicon.png",
       data: { magi: true, url: data.url },
     }),
   );

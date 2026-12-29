@@ -1,4 +1,5 @@
 import axios from "axios";
+import { isPreviewHost, isPublicReadPath } from "@/lib/previewHost";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "https://legal-marilin-vianney-001f1b1c.koyeb.app/api";
 
@@ -15,7 +16,12 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   if (FALLBACK_BASE && FALLBACK_BASE !== API_BASE && Date.now() < fallbackUntil) config.baseURL = FALLBACK_BASE;
-  const token = localStorage.getItem("token");
+  if (typeof window !== "undefined" && isPreviewHost(window.location.hostname) && String(config.method ?? "get").toLowerCase() === "get" && isPublicReadPath(config.url ?? "")) {
+    config.baseURL = "/api/public-data";
+    delete config.headers.Authorization;
+    return config;
+  }
+  const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Don from "@/pages/Don";
+import Don from "@/components/screens/Don";
 
 export const Route = createFileRoute("/don")({
   head: () => ({

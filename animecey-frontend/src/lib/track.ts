@@ -1,4 +1,5 @@
 import api from "@/api/axios";
+import { isPreviewHost } from "./previewHost";
 import { isNativeApp } from "@/lib/nativeDownloads";
 
 /** Identifiant anonyme de l'appareil (aucune donnée personnelle) : sert aux statistiques d'audience. */
@@ -19,7 +20,7 @@ const platform = () => (isNativeApp() ? "app" : "web");
 
 /** À l'ouverture du site / de l'app : compte l'appareil (utilisé par /stats dans le bot). */
 export function trackPing(): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isPreviewHost(window.location.hostname)) return;
   // au plus une fois toutes les 6 h par appareil : évite d'écrire dans la base à chaque ouverture
   try {
     const last = Number(localStorage.getItem("magi:pingAt") ?? 0);
@@ -33,7 +34,7 @@ export function trackPing(): void {
 
 /** Quand un épisode est ouvert : alimente les « plus regardés » de /stats. */
 export function trackView(episodeId: number, animeId?: number): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isPreviewHost(window.location.hostname)) return;
   void api
     .post("/track/view", { device_id: deviceId(), episode_id: episodeId, anime_id: animeId, platform: platform() })
     .catch(() => undefined);

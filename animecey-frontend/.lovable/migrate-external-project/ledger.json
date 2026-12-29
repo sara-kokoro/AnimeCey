@@ -1,0 +1,47 @@
+{
+  "source": "animecey-frontend.zip",
+  "capabilities": [
+    {
+      "capability": "source and routes",
+      "source": "TanStack Start frontend",
+      "outcome": "imported source and routes; seven browser checks passed",
+      "status": "verified",
+      "next_action": "none"
+    },
+    {
+      "capability": "database/auth/records",
+      "source": "external custom REST API",
+      "outcome": "preserve API contracts and auth per explicit user instruction; no database or backend source bundled",
+      "status": "preserved_unverified",
+      "next_action": "verify against existing service"
+    },
+    {
+      "capability": "external providers, callbacks, payments, ads, storage",
+      "source": "frontend API modules, native Java, public assets",
+      "outcome": "preserve source behavior",
+      "status": "preserved_unverified",
+      "next_action": "live checks require existing services"
+    },
+    {
+      "capability": "secrets",
+      "source": "environment variable names only",
+      "outcome": "exclude credentials and signing keystore",
+      "status": "preserved",
+      "next_action": "configure original VITE variables if different from defaults"
+    },
+    {
+      "capability": "cutover and native distribution",
+      "source": "Capacitor app",
+      "outcome": "preserve native sources, no new native app requested",
+      "status": "pending",
+      "next_action": "owner rebuilds existing Android package after deployment"
+    },
+    {
+      "capability": "verification",
+      "source": "tests/browser",
+      "outcome": "34 tests passed; seven browser checks passed; production build passed with generated service worker; extended checks confirmed filter reload and sign-in guard but search expectation not completed",
+      "status": "partially_verified",
+      "next_action": "live account writes, full playback and Android checks require owner services and available credits"
+    }
+  ]
+}

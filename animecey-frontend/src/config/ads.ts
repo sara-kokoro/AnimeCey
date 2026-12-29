@@ -53,3 +53,10 @@ export const APP_ADS = {
     src: "https://nap5k.com/tag.min.js",
   },
 };
+
+// Legacy modules shipped in the archive remain importable. Removed networks stay disabled.
+export const ADSTERRA = { native: { src: "" }, banner: { src: "", width: 320, height: 50 }, socialBar: { src: "" } };
+export const HILLTOP = { banner: "", multitag: "" };
+export const CLICKADILLA = { loader: "", bannerId: "" };
+export const ONCLICKA = { loader: "", bannerId: "" };
+export const VAST = { tag: "", minIntervalMin: 15 };

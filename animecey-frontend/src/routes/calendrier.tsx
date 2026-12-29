@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Calendrier from "@/pages/Calendrier";
+import Calendrier from "@/components/screens/Calendrier";
 
 export const Route = createFileRoute("/calendrier")({
   ssr: false,

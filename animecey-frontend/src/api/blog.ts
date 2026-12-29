@@ -1,6 +1,6 @@
 import api from "./axios";
 
-const API_BASE: string = import.meta.env.VITE_API_URL ?? "https://yumeflowerbot.cloud.mistral.run/api";
+const API_BASE: string = api.defaults.baseURL ?? "";
 const API_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
 
 /** Les images envoyées depuis l'admin sont stockées en « /api/blog/media/12 » : on les relie au serveur actuel. */

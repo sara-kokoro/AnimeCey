@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Page from "@/pages/admin/AdminFolders";
+import Page from "@/components/screens/admin/AdminFolders";
 
 export const Route = createFileRoute("/admin/folders")({
   ssr: false,
