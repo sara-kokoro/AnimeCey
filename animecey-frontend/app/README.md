@@ -1,21 +1,19 @@
-# Application Android Magi-Stream
+# Application Android MagiStream
 
-L'application est un conteneur Android (Capacitor) qui charge https://www.magi-stream.online : le site
-reste mis à jour comme d'habitude, sans republier l'APK. Elle ajoute :
+Toute l'interface est **dans l'APK** : écrans, images, polices, intro, mascottes et avatars. Le réseau ne sert plus
+qu'aux données (fiches, calendrier, journal) et aux vidéos autorisées. L'app s'ouvre donc aussi sans connexion.
 
-- des téléchargements en arrière-plan (notification de progression, bouton « Annuler », reprise) ;
-- le stockage des épisodes dans le téléphone ;
-- une page « Hors connexion » en React qui liste et lit les épisodes téléchargés. Son code est dans `offline/` (elle réutilise `DownloadsLibrary` et `ServCeyPlayer` du site) ; `npm run build:offline` la construit dans `app/www/offline.html` + `app/www/assets/`, et le workflow GitHub le fait automatiquement avant de fabriquer l'APK.
+Conséquence : pour changer un écran de l'app, il faut refaire un APK. Le site, lui, se met à jour à part.
 
 ## Obtenir l'APK
 1. Dépose ce projet dans ton dépôt GitHub (le dossier `.github/workflows/` à la racine).
-2. GitHub → onglet **Actions** → « Construire l'APK Android » → **Run workflow**.
-3. Après ~5-10 minutes, l'APK est publié avec un lien stable :
-   `https://github.com/<compte>/<dépôt>/releases/download/apk-latest/magi-stream.apk`
-4. Mets ce lien dans la variable `VITE_APP_APK_URL` de ton hébergeur : le bouton « Télécharger notre application » l'utilisera.
+2. GitHub, onglet **Actions**, « Construire l'APK Android », **Run workflow**.
+3. Le lien stable reste `https://github.com/<compte>/<dépôt>/releases/download/apk-latest/magi-stream.apk`.
 
-## Fichiers
-- `capacitor.config.json` : adresse du site, page hors connexion.
-- `native/` : plugin et service de téléchargement (Java), copiés dans le projet Android par `scripts/prepare-android.py`.
-- `debug.keystore` : clé de signature fixe, pour que les mises à jour s'installent par-dessus l'ancienne version.
-  Elle est publique : suffisant pour distribuer l'APK toi-même, pas pour le Play Store.
+Le serveur est choisi au moment de la construction : `VITE_API_URL` (sinon la valeur par défaut de `src/api/axios.ts`).
+
+## Où se trouve quoi
+- `../src/mobile/` : les écrans de l'app. `art/` contient les mascottes (Maki le renard, Bouh le fantôme) et les avatars.
+- `../vite.app.config.ts` : construction (`npm run build:app`), sortie dans `www/`.
+- `native/` : téléchargements en arrière-plan et notifications (Java), copiés par `scripts/prepare-android.py`.
+- `debug.keystore` : clé de signature fixe, à garder pour que les mises à jour s'installent par-dessus l'ancienne version.

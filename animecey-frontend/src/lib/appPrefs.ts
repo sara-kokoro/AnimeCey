@@ -1,14 +1,14 @@
 /**
  * Réglages de l'application Android (stockés sur le téléphone).
- * « Wi-Fi seulement » est activé par défaut pour ne pas vider le forfait mobile.
+ * « Wi-Fi seulement » est éteint par défaut ; quand il est allumé, rien ne démarre en données mobiles.
  */
 const WIFI_KEY = "magi:wifiOnly";
 
 export function getWifiOnly(): boolean {
   try {
-    return localStorage.getItem(WIFI_KEY) !== "0";
+    return localStorage.getItem(WIFI_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 

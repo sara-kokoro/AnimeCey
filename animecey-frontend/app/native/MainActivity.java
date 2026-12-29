@@ -9,8 +9,6 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -28,87 +26,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     private long lastBack = 0;
 
-    /** Page hors connexion embarquée dans l'APK (app/www/offline.html), servie par Capacitor en https://localhost. */
-    private static final String OFFLINE_URL = "https://localhost/offline.html";
-    /** Au-delà de ce délai sans réponse du site (progression < 25 %), on bascule sur la page hors connexion. */
-    private static final long SITE_TIMEOUT_MS = 30000;
-
     /**
-     * true dès qu'un réseau (Wi-Fi, données mobiles, forfait « zero-rated » ou illimité) est actif.
-     * On ne demande PAS à Android de « valider » la connexion : les forfaits qui n'ouvrent que certains sites
-     * (zero-rating) échouent à cette validation alors qu'ils fonctionnent très bien pour Magi-Stream.
-     */
-    private boolean hasInternet() {
-        try {
-            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-            Network n = cm.getActiveNetwork();
-            if (n != null) return true;
-            for (Network x : cm.getAllNetworks()) {
-                NetworkCapabilities c = cm.getNetworkCapabilities(x);
-                if (c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return true;
-            }
-            return false;
-        } catch (Exception e) {
-            return true; // doute : on laisse le site essayer
-        }
-    }
-
-    /**
-     * DIAGNOSTIC TEMPORAIRE (à retirer quand la page hors connexion marche) : à 8 s puis 20 s, si la page affichée
-     * n'est pas le site, une bulle indique : adresse (u), présence du repère de version v3 de offline.html (v3),
-     * React démarré (b), éléments dans #root (r), longueur du texte (t), version de Chrome du WebView, 1re erreur.
-     */
-    private void diagToast(final WebView wv) {
-        final String js = "(function(){var r=document.getElementById('root'),m=document.querySelector('meta[name=magi-offline]'),"
-                + "c=navigator.userAgent.match(/Chrome\\/(\\d+)/);"
-                + "return 'u='+location.pathname+' v3='+(m?1:0)+' b='+(document.documentElement.getAttribute('data-booted')||0)"
-                + "+' r='+(r?r.childNodes.length:-1)+' t='+(document.body?document.body.innerText.length:-1)"
-                + "+' chrome='+(c?c[1]:'?')+' err='+((window.__magiErrs||[]).slice(0,2).join(' | ')||'-')+' h='+location.hostname})()";
-        long[] delais = {8000, 20000};
-        for (long d : delais) {
-            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        wv.evaluateJavascript(js, new ValueCallback<String>() {
-                            @Override
-                            public void onReceiveValue(String v) {
-                                if (v != null && !v.contains("magi-stream.online")) {
-                                    Toast.makeText(MainActivity.this, "DIAG " + v.replace("\"", ""), Toast.LENGTH_LONG).show();
-                                }
-                            }
-                        });
-                    } catch (Exception ignored) {
-                        // diagnostic impossible
-                    }
-                }
-            }, d);
-        }
-    }
-
-    /**
-     * Si le site ne répond pas du tout (Wi-Fi sans internet, réseau bloqué), le chargement peut durer très
-     * longtemps sur un écran noir : on bascule alors sur la page hors connexion.
-     */
-
-    private void watchSiteLoad(final WebView wv) {
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    String u = wv.getUrl();
-                    boolean onSiteOrBlank = u == null || u.equals("about:blank") || u.startsWith("https://www.magi-stream.online");
-                    if (onSiteOrBlank && wv.getProgress() < 25) wv.loadUrl(OFFLINE_URL);
-                } catch (Exception ignored) {
-                    // page déjà détruite : rien à faire
-                }
-            }
-        }, SITE_TIMEOUT_MS);
-    }
-
-    /**
-     * Petite interface pour la page « hors connexion » (app/www/offline.html).
-     * Cette page est locale : le pont Capacitor n'y est pas actif, elle passe donc par ici.
+     * Fonctions du téléphone mises à disposition de l'interface (window.MagiNative).
      */
     /** Page à ouvrir après un clic sur une notification (lue par le site au démarrage). */
     static String pendingPath = null;
@@ -128,9 +47,10 @@ public class MainActivity extends BridgeActivity {
         readPath(intent);
         if (pendingPath != null) {
             try {
-                final String path = pendingPath;
+                final String path = org.json.JSONObject.quote(pendingPath);
                 pendingPath = null;
-                getBridge().getWebView().loadUrl("https://www.magi-stream.online" + path);
+                // l'interface est déjà ouverte : elle change d'écran sans se recharger (voir src/mobile/main.tsx)
+                getBridge().getWebView().evaluateJavascript("window.__magiOpen && window.__magiOpen(" + path + ")", null);
             } catch (Exception ignored) {
                 // le site lira pendingPath au prochain démarrage
             }
@@ -306,17 +226,6 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(new OfflineApi(getApplicationContext()), "MagiNative");
         } catch (Exception ignored) {
             // la page hors connexion affichera alors un message d'erreur
-        }
-
-        // Pas d'accès réel à internet : page hors connexion tout de suite, au lieu d'attendre sur un écran noir
-        // que le chargement du site échoue. Sinon, on surveille que le site répond bien.
-        try {
-            WebView wv = getBridge().getWebView();
-            if (!hasInternet()) wv.loadUrl(OFFLINE_URL);
-            else watchSiteLoad(wv);
-            diagToast(wv);
-        } catch (Exception ignored) {
-            // pont indisponible : Capacitor garde son comportement par défaut
         }
 
         readPath(getIntent());

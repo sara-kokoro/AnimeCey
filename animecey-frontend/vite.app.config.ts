@@ -1,0 +1,43 @@
+/**
+ * Construit l'application Android embarquée (src/mobile) dans app/www : interface, images, mascottes, intro et polices.
+ *   npm run build:app
+ * Les écrans communs avec le site sont réutilisés ; seules quelques pièces sont remplacées ici.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { defineConfig, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+/** Images hébergées par Lovable (« /__l5e/… ») : inaccessibles dans l'APK, remplacées par l'icône embarquée. */
+const localAssets = (): Plugin => ({
+  name: "magi-local-assets",
+  enforce: "pre",
+  load(id) {
+    if (!id.endsWith(".asset.json")) return null;
+    const file = id.replace(/\.asset\.json$/, "");
+    const url = existsSync(file) ? `data:image/jpeg;base64,${readFileSync(file).toString("base64")}` : "/icon-512.png";
+    return JSON.stringify({ url });
+  },
+});
+
+export default defineConfig({
+  root: here("./mobile"),
+  publicDir: here("./public"),
+  envDir: here("."),
+  base: "/",
+  plugins: [localAssets(), react(), tailwindcss()],
+  css: { postcss: { plugins: [] } },
+  resolve: {
+    alias: [
+      { find: "@/components/layout/Navbar", replacement: here("./src/mobile/AppBar.tsx") },
+      { find: "@/components/layout/Footer", replacement: here("./src/mobile/shims/Footer.tsx") },
+      { find: "@/lib/previewHost", replacement: here("./src/mobile/shims/previewHost.ts") },
+      { find: "@", replacement: here("./src") },
+    ],
+  },
+  server: { fs: { allow: [here(".")] } },
+  build: { outDir: here("./app/www"), emptyOutDir: true, target: "chrome90", chunkSizeWarningLimit: 1500 },
+});

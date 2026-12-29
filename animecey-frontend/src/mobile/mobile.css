@@ -1,0 +1,23 @@
+@import "../styles.css";
+@import "@fontsource-variable/outfit";
+@import "@fontsource-variable/dm-sans";
+
+:root, .dark {
+  --font-display: "Outfit Variable", "Outfit", system-ui, sans-serif;
+  --font-body: "DM Sans Variable", "DM Sans", system-ui, sans-serif;
+}
+body { padding-top: 0; font-family: "DM Sans Variable", system-ui, sans-serif; overscroll-behavior-y: none; }
+h1, h2, h3, h4, .font-display { font-family: "Outfit Variable", system-ui, sans-serif; }
+/* boutons flottants du site : dans l'app, « Surprends-moi » et la communauté s'ouvrent depuis les écrans */
+.floating-tools, button[aria-label="Ouvrir la communauté"] { display: none !important; }
+
+.magi-alive .magi-tail { animation: magi-tail 2.6s ease-in-out infinite; }
+.magi-alive .magi-wave { animation: magi-wave 1.5s ease-in-out infinite; }
+.magi-blink { animation: magi-blink 4.6s infinite; }
+.magi-float { animation: magi-float 3.4s ease-in-out infinite; }
+.magi-twinkle { animation: magi-twinkle 3.2s ease-in-out infinite; }
+@keyframes magi-tail { 50% { transform: rotate(9deg); } }
+@keyframes magi-wave { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(19deg); } }
+@keyframes magi-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.08); } }
+@keyframes magi-float { 50% { transform: translateY(-9px); } }
+@keyframes magi-twinkle { 50% { opacity: .25; } }

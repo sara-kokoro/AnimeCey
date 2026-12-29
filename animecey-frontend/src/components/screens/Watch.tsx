@@ -273,7 +273,7 @@ export default function Watch() {
             />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">
-              {noSource ? "Source non disponible pour ce serveur." : ""}
+              {noSource ? (anime?.playable === false ? "Ce titre n'est pas diffusé sur Magi-Stream." : "Source non disponible pour ce serveur.") : ""}
             </div>
           )}
         </div>

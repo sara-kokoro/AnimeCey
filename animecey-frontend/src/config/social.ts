@@ -1,7 +1,7 @@
 /**
  * Réseaux et dons de Magi-Stream.
  * - telegram : ta chaîne Telegram (peut être changée avec VITE_TELEGRAM_URL sur Vercel). Vide = bouton caché.
- * - wallets : adresses de dons (une par réseau). Les mêmes adresses sont dans app/www/offline.html.
+ * - wallets : adresses de dons (une par réseau).
  */
 export const SOCIAL = {
   telegram: ((import.meta.env.VITE_TELEGRAM_URL as string | undefined) ?? "https://t.me/MagiStream").trim(),

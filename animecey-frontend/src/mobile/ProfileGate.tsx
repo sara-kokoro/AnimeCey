@@ -1,0 +1,87 @@
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { Pencil, Plus, WifiOff } from "lucide-react";
+import { useNavigate } from "@/lib/router";
+import { useAuthStore } from "@/stores/auth";
+import { Fox, Ghost } from "./art/Mascots";
+import { ProfileAvatar } from "./art/avatars";
+import { ProfileEditor } from "./ProfileEditor";
+import { useProfiles, type Profile } from "./lib/profiles";
+
+const WELCOME = "magi:welcomed";
+
+function Backdrop() {
+  return (
+    <svg className="absolute inset-x-0 bottom-0 w-full h-[46%]" viewBox="0 0 400 380" preserveAspectRatio="none" aria-hidden="true">
+      <defs><radialGradient id="gl" cx=".5" cy="1.05" r=".95"><stop offset="0" stopColor="var(--primary)" stopOpacity=".5" /><stop offset="1" stopColor="var(--primary)" stopOpacity="0" /></radialGradient></defs>
+      <rect width="400" height="380" fill="url(#gl)" />
+      {[150, 230, 310].map((r) => <ellipse key={r} cx="200" cy="400" rx={r} ry={r * 0.85} fill="none" stroke="var(--primary)" strokeOpacity=".22" />)}
+    </svg>
+  );
+}
+
+/** Première ouverture sans compte : les mascottes se présentent. */
+export function Welcome({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate();
+  const leave = (to?: string) => {
+    try { localStorage.setItem(WELCOME, "1"); } catch { /* sans effet */ }
+    onClose();
+    if (to) navigate(to);
+  };
+  return (
+    <div className="fixed inset-0 z-[80] bg-background flex flex-col overflow-hidden px-6" style={{ paddingBottom: "calc(env(safe-area-inset-bottom,0px) + 28px)" }}>
+      <Backdrop />
+      <div className="relative flex-1 flex items-end justify-center pb-6">
+        <motion.div initial={{ x: -80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 160, damping: 18 }}><Fox size={176} /></motion.div>
+        <motion.div initial={{ y: -90, opacity: 0 }} animate={{ y: -34, opacity: 1 }} transition={{ delay: 0.35, type: "spring", stiffness: 140, damping: 14 }} className="-ml-6"><Ghost size={140} /></motion.div>
+      </div>
+      <div className="relative">
+        <h1 className="font-display font-black text-[40px] leading-[1.02] tracking-[-1.5px]">Salut, moi c'est Maki.</h1>
+        <p className="mt-3 text-[16px] leading-relaxed text-foreground/80">Je te guide. Lui, c'est Bouh : il fait des blagues et il a mangé tes popcorns. Désolé d'avance.</p>
+        <button onClick={() => leave("/auth")} className="mt-7 w-full h-14 rounded-2xl bg-primary text-primary-foreground font-extrabold text-[16px] active:scale-[.98] transition-transform">Me connecter</button>
+        <button onClick={() => leave()} className="mt-2 w-full h-12 font-bold text-foreground/80">Je visite d'abord</button>
+      </div>
+    </div>
+  );
+}
+export const needsWelcome = () => {
+  try { return localStorage.getItem(WELCOME) !== "1"; } catch { return false; }
+};
+
+export function ProfileGate() {
+  const { list, load, choose, offline } = useProfiles();
+  const logout = useAuthStore((s) => s.logout);
+  const reset = useProfiles((s) => s.reset);
+  const [manage, setManage] = useState(false);
+  const [edit, setEdit] = useState<Profile | "new" | null>(null);
+  useEffect(() => { void load(); }, [load]);
+  if (edit) return <ProfileEditor profile={edit === "new" ? null : edit} onClose={() => setEdit(null)} />;
+  return (
+    <div className="fixed inset-0 z-[80] bg-background flex flex-col px-6 overflow-y-auto" style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 56px)", paddingBottom: "calc(env(safe-area-inset-bottom,0px) + 24px)" }}>
+      <Backdrop />
+      <h1 className="relative font-display font-black text-[38px] leading-none tracking-[-1.2px]">{manage ? "On change quoi ?" : "Qui regarde ?"}</h1>
+      <div className="relative flex-1 grid content-center">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-8 py-8">
+          {list.map((p, i) => (
+            <motion.button key={p.id} initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.07, type: "spring", stiffness: 300, damping: 20 }} onClick={() => (manage && p.id ? setEdit(p) : choose(p))} className="flex flex-col items-center gap-3 active:scale-95 transition-transform">
+              <span className="relative">
+                <ProfileAvatar id={p.avatar} size={122} className="ring-[3px] ring-foreground/90" />
+                {manage && <span className="absolute inset-0 rounded-full bg-background/55 grid place-items-center"><Pencil className="w-8 h-8" /></span>}
+              </span>
+              <span className="font-bold text-[16px] max-w-full truncate">{p.name}</span>
+            </motion.button>
+          ))}
+          {list.length < 5 && !offline && (
+            <button onClick={() => setEdit("new")} className="flex flex-col items-center gap-3 active:scale-95 transition-transform">
+              <span className="w-[122px] h-[122px] rounded-full border-[3px] border-dashed border-foreground/40 grid place-items-center"><Plus className="w-10 h-10" /></span>
+              <span className="font-bold text-[16px] text-foreground/80">Ajouter</span>
+            </button>
+          )}
+        </div>
+        {offline && <p className="flex items-center justify-center gap-2 text-sm text-foreground/80 text-center"><WifiOff className="w-4 h-4 shrink-0 text-primary" /> Pas de réseau : tes téléchargements t'attendent.</p>}
+      </div>
+      <button onClick={() => setManage((v) => !v)} disabled={offline} className="relative h-13 min-h-13 rounded-2xl border border-foreground/40 font-extrabold disabled:opacity-40">{manage ? "Terminé" : "Gérer les profils"}</button>
+      <button onClick={() => { logout(); reset(); }} className="relative mt-1 h-12 font-bold text-foreground/80">Se déconnecter</button>
+    </div>
+  );
+}

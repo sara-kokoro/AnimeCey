@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:offline": "vite build -c vite.offline.config.ts && node scripts/inline-offline.mjs"
+    "build:app": "vite build -c vite.app.config.ts"
   },
   "overrides": {
     "rolldown": "1.2.1",
@@ -20,6 +20,8 @@
     "cross-spawn": "7.1.2"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.1",
+    "@fontsource-variable/outfit": "^6.0.0",
     "@hookform/resolvers": "^5.2.2",
     "@oxc-project/runtime": "^0.164.0",
     "@radix-ui/react-accordion": "^1.2.12",

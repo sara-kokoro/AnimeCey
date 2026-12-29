@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, Edit, Trash2, Loader2, Star } from "lucide-react";
+import { Search, Loader2, Star } from "lucide-react";
 import { ToggleGroup2 } from "@/components/ui/ToggleGroup2";
-import { adminListAnimes, adminCreateAnime, adminDeleteAnime, tmdbSearch, tmdbDetails, anilistSearch, anilistDetails } from "@/api/admin";
+import { adminListAnimes, adminCreateAnime, adminSetRights, type Rights, tmdbSearch, tmdbDetails, anilistSearch, anilistDetails } from "@/api/admin";
 import { getApiError } from "@/api/axios";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface SearchResult {
   id: number;
@@ -46,16 +47,6 @@ export default function AdminAnimes() {
       setQuery("");
     },
     onError: (err: unknown) => toast.error(getApiError(err, "Erreur lors de la création")),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => adminDeleteAnime(id),
-    onSuccess: () => {
-      toast.success("Anime supprimé");
-      qc.invalidateQueries({ queryKey: ["admin-animes"] });
-      qc.invalidateQueries({ queryKey: ["admin-stats"] });
-    },
-    onError: (err: unknown) => toast.error(getApiError(err, "Erreur lors de la suppression")),
   });
 
   const doSearch = async () => {
@@ -280,7 +271,7 @@ export default function AdminAnimes() {
                   <th className="px-4 py-3 hidden md:table-cell">Type</th>
                   <th className="px-4 py-3 hidden md:table-cell">Statut</th>
                   <th className="px-4 py-3 hidden md:table-cell">Score</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-4 py-3 text-right">Diffusion</th>
                 </tr>
               </thead>
               <tbody>
@@ -310,17 +301,7 @@ export default function AdminAnimes() {
                       </span>
                     </td>
                     <td className="px-4 py-2 text-right">
-                      <div className="inline-flex gap-1">
-                        <button
-                          onClick={() => {
-                            if (confirm("Supprimer cet anime ?")) deleteMutation.mutate(Number(a.id));
-                          }}
-                          aria-label="Supprimer"
-                          className="w-8 h-8 rounded-md hover:bg-destructive/10 flex items-center justify-center text-destructive transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <RightsButton id={Number(a.id)} title={String(a.title)} rights={(a.rights as Rights) ?? "none"} note={(a.rights_note as string) ?? ""} />
                     </td>
                   </tr>
                 ))}
@@ -361,5 +342,55 @@ function Field({ label, value }: { label: string; value: string }) {
       <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">{label}</label>
       <input defaultValue={value} readOnly className="mt-0.5 w-full bg-surface border border-border rounded-md px-2 py-1.5 text-sm font-body focus:outline-none focus:border-primary transition-colors" />
     </div>
+  );
+}
+
+const RIGHTS: { value: Rights; label: string; hint: string }[] = [
+  { value: "none", label: "Fiche seulement", hint: "Bande-annonce et « Où regarder ». Aucune vidéo." },
+  { value: "own", label: "Notre création", hint: "Vidéo produite par l'équipe." },
+  { value: "licensed", label: "Autorisation écrite", hint: "Accord du titulaire des droits." },
+];
+
+/** Déclare les droits d'un titre : c'est ce qui ouvre la lecture et le téléchargement. */
+function RightsButton({ id, title, rights, note }: { id: number; title: string; rights: Rights; note: string }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<Rights>(rights);
+  const [text, setText] = useState(note);
+  const save = useMutation({
+    mutationFn: () => adminSetRights(id, value, text),
+    onSuccess: () => {
+      toast.success(value === "none" ? "Titre en fiche seulement" : "Titre ouvert à la lecture");
+      setOpen(false);
+      qc.invalidateQueries({ queryKey: ["admin-animes"] });
+    },
+    onError: (err: unknown) => toast.error(getApiError(err, "Enregistrement impossible")),
+  });
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className={`px-3 py-2 rounded-lg text-xs font-bold border ${rights === "none" ? "border-border text-muted-foreground" : "border-primary text-primary"}`}>
+        {RIGHTS.find((r) => r.value === rights)?.label}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md text-left">
+          <DialogHeader>
+            <DialogTitle>Diffuser « {title} »</DialogTitle>
+            <DialogDescription>La vidéo ne s'ouvre que si tu as les droits.</DialogDescription>
+          </DialogHeader>
+          {RIGHTS.map((r) => (
+            <label key={r.value} className={`flex gap-3 rounded-xl border p-3 cursor-pointer ${value === r.value ? "border-primary" : "border-border"}`}>
+              <input type="radio" name={`rights-${id}`} checked={value === r.value} onChange={() => setValue(r.value)} className="mt-1 accent-primary" />
+              <span><span className="block font-bold text-sm">{r.label}</span><span className="block text-xs text-muted-foreground">{r.hint}</span></span>
+            </label>
+          ))}
+          {value !== "none" && (
+            <label className="block text-sm font-bold">Preuve
+              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Contrat, e-mail d'autorisation, lien de votre création…" className="mt-1 w-full rounded-lg bg-surface-2 border border-border p-3 text-sm font-normal" />
+            </label>
+          )}
+          <button disabled={save.isPending || (value !== "none" && text.trim().length < 10)} onClick={() => save.mutate()} className="h-11 rounded-lg bg-primary text-primary-foreground font-bold disabled:opacity-40">Enregistrer</button>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

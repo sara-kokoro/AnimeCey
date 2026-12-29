@@ -15,6 +15,7 @@ import { isNativeApp, nativePlugin, type NativeItem } from "@/lib/nativeDownload
 import { RICHADS } from "@/config/ads";
 import { compareEpisodes } from "@/lib/downloadOrder";
 import { ensureCover } from "@/lib/covers";
+import { getWifiOnly, isOnWifi } from "@/lib/appPrefs";
 
 export interface DownloadTask {
   episodeId: number;
@@ -48,6 +49,11 @@ let nativeSynced = false;
 let active: { episodeId: number; controller: AbortController } | null = null;
 let batchSequence = 0;
 
+/** Réglage « Wi-Fi seulement » de l'application. */
+function checkWifi() {
+  if (isNativeApp() && getWifiOnly() && !isOnWifi()) throw new Error("Tu as choisi « Wi-Fi seulement ». Connecte-toi au Wi-Fi ou change le réglage.");
+}
+
 export function cancelDownload(episodeId: number) {
   useDownloadsStore.getState().removeTask(episodeId);
 }
@@ -61,6 +67,7 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
   adBatch: null,
 
   requestDownloads: async (items) => {
+    checkWifi();
     if (get().adBatch) throw new Error("Une publicité de téléchargement est déjà ouverte.");
     if (!RICHADS.vastTag.trim()) return get().enqueue(items); // pas de pub configurée : téléchargement direct
     // Réserver le lot avant les lectures IndexedDB pour éviter deux demandes simultanées.

@@ -277,7 +277,7 @@ export default function AnimeDetail() {
           </div>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {firstEpisode ? (
+            {anime.playable === false ? null : firstEpisode ? (
               <Link
                 to={`/watch/${firstEpisode.id}`}
                 className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-primary text-primary-foreground font-semibold hover:bg-primary-dim transition-all hover:scale-[1.03] shadow-glow"

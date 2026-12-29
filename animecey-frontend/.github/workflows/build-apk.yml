@@ -31,15 +31,12 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Construire la page hors connexion (React, embarquée dans l'APK)
+      - name: Construire l'application (toute l'interface est embarquée dans l'APK)
         run: |
           cd "$APP_DIR/.."
           npm install --no-audit --no-fund --legacy-peer-deps --ignore-scripts
-          npm run build:offline
-          if ! grep -q 'magi-offline' "$APP_DIR/www/offline.html"; then
-            echo "::error::La page hors connexion embarquée n'est pas la dernière version : offline/offline.html du dépôt est ancien."
-            exit 1
-          fi
+          npm run build:app
+          grep -q 'magi-app' "$APP_DIR/www/index.html" || { echo "::error::app/www/index.html n'est pas la nouvelle application."; exit 1; }
 
       - name: Installer ImageMagick (icône) et accepter les licences Android
         run: |

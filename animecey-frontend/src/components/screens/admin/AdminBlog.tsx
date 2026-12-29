@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, ImagePlus, Loader2, Newspaper, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ExternalLink, ImagePlus, Loader2, Newspaper, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminCreateBlog,
   adminDeleteBlog,
   adminListBlog,
+  adminPublishPack,
   adminSeedBlog,
   adminUpdateBlog,
   adminUploadBlogImage,
@@ -85,6 +86,12 @@ export default function AdminBlog() {
       refresh();
     },
     onError: (err: unknown) => toast.error(getApiError(err, "Suppression impossible")),
+  });
+
+  const publish = useMutation({
+    mutationFn: adminPublishPack,
+    onSuccess: () => toast.success("C'est parti : l'app recevra le journal à jour."),
+    onError: (err: unknown) => toast.error(getApiError(err, "Actualisation impossible")),
   });
 
   const seed = useMutation({
@@ -281,9 +288,14 @@ export default function AdminBlog() {
           <h1 className="font-display font-extrabold text-3xl mb-1">Blog</h1>
           <p className="text-muted-foreground font-body">{data?.total ?? 0} articles.</p>
         </div>
-        <button onClick={openNew} className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shrink-0">
-          <Plus className="w-4 h-4" /> Nouvel article
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button disabled={publish.isPending} onClick={() => publish.mutate()} className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
+            {publish.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Actualiser dans l'app
+          </button>
+          <button onClick={openNew} className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shrink-0">
+            <Plus className="w-4 h-4" /> Nouvel article
+          </button>
+        </div>
       </div>
 
       {isLoading ? (

@@ -89,6 +89,12 @@ export async function adminUploadBlogImage(file: Blob): Promise<{ id: number; ur
   return res.data;
 }
 
+/** « Actualiser le blog » : les applications recevront le journal à jour à leur prochaine ouverture. */
+export async function adminPublishPack(): Promise<{ version: string }> {
+  const res = await api.post("/admin/blog/publish-pack");
+  return res.data;
+}
+
 export async function adminSeedBlog(): Promise<{ created: number }> {
   const res = await api.post("/admin/blog/seed");
   return res.data;
