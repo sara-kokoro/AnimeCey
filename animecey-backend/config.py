@@ -99,7 +99,7 @@ class _Settings:
             ).split(",")
             if o.strip()
         ]
-        + ["https://magi-stream.online", "https://www.magi-stream.online"]
+        + ["https://magi-stream.online", "https://www.magi-stream.online", "https://localhost"]
     ))
 
     # TMCooper (AnimeSamaApi) — instance Flask déployée à part (ex. Koyeb)
