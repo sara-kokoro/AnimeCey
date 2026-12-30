@@ -6,9 +6,10 @@
  * - Le plan est relu sur le serveur à l'ouverture et à chaque retour dans l'app (après un paiement, par exemple).
  */
 import { useEffect } from "react";
-import { toast } from "sonner";
 import api from "@/api/axios";
+import { planOf } from "@/lib/entitlements";
 import { useAuthStore, type AuthUser } from "@/stores/auth";
+import { celebrate } from "../Celebration";
 
 const DEVICE_KEY = "magi:device";
 
@@ -60,37 +61,30 @@ export function installSession() {
   );
 }
 
-/** Relit le compte sur le serveur pour connaître le plan à jour. */
+const RANK = { free: 0, pro: 1, mage: 2 } as const;
+
+/** Relit le compte. Un plan qui vient de s'activer (ou de se prolonger) déclenche l'écran de félicitations. */
+export async function refreshPlan(): Promise<void> {
+  const { data } = await api.get<AuthUser>("/auth/me");
+  const cur = useAuthStore.getState().user;
+  if (!cur || cur.id !== data.id) return;
+  if (data.plan === cur.plan && data.plan_expires_at === cur.plan_expires_at && data.role === cur.role) return;
+  const before = planOf(cur);
+  const after = planOf(data);
+  useAuthStore.getState().setUser({ ...cur, ...data });
+  const longer = after.id !== "free" && after.id === before.id && !!after.until && !!before.until && after.until > before.until;
+  if (RANK[after.id] > RANK[before.id] || longer) celebrate(after.id, after.until);
+}
+
+/** Relit le plan à l'ouverture et à chaque retour dans l'app (après un paiement, par exemple). */
 export function usePlanSync() {
   const authed = useAuthStore((s) => s.isAuthenticated);
   useEffect(() => {
     if (!authed) return;
-    let stop = false;
-    const refresh = async () => {
-      try {
-        const { data } = await api.get<AuthUser>("/auth/me");
-        const cur = useAuthStore.getState().user;
-        if (stop || !cur) return;
-        if (data.plan !== cur.plan || data.plan_expires_at !== cur.plan_expires_at || data.role !== cur.role) {
-          const wasFree = !cur.plan || cur.plan === "free";
-          useAuthStore.getState().setUser({ ...cur, ...data });
-          if (wasFree && (data.plan === "pro" || data.plan === "mage")) {
-            toast.success("Ton plan est activé. Je redémarre pour retirer les pubs.");
-            window.setTimeout(() => window.location.reload(), 1600);
-          }
-        }
-      } catch {
-        /* hors ligne : on garde le plan connu */
-      }
-    };
-    void refresh();
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
+    const refresh = () => void refreshPlan().catch(() => undefined); // hors ligne : on garde le plan connu
+    refresh();
+    const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      stop = true;
-      document.removeEventListener("visibilitychange", onVisible);
-    };
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [authed]);
 }

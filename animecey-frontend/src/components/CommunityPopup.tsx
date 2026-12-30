@@ -18,7 +18,7 @@ import { useIsApp } from "@/hooks/useIsApp";
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 import logo from "@/assets/magi-community-logo.png.asset.json";
 const KEY = "magi:communitySeen";
-const SKIP = ["/watch", "/admin", "/auth", "/don", "/telechargements"];
+const SKIP = ["/watch", "/admin", "/auth", "/don", "/telechargements", "/plans", "/paiement", "/code"];
 export function CommunityPopup() {
   const isApp = useIsApp();
   const { pathname } = useLocation();

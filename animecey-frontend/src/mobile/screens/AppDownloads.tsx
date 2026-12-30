@@ -5,7 +5,8 @@ import { Check, Play, RotateCcw, Trash2, Wifi, X, CloudDownload, HardDrive, Laye
 import { toast } from "sonner";
 import { Link } from "@/lib/router";
 import { AdSlot } from "@/components/ads/AdSlot";
-import { ServCeyPlayer } from "@/components/player/ServCeyPlayer";
+import { ServCeyPlayer } from "../player/ServCeyPlayer";
+import { Stage } from "../player/Stage";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { getWifiOnly, setWifiOnly } from "@/lib/appPrefs";
 import { getCover, removeCover } from "@/lib/covers";
@@ -218,7 +219,7 @@ export default function AppDownloads() {
       {playing && (
         <div className="fixed inset-0 z-[90] bg-background flex flex-col overflow-y-auto pt-24 pb-10" role="dialog" aria-label={playing.v.animeTitle}>
           <button onClick={stop} aria-label="Fermer le lecteur" className="absolute left-4 z-10 w-12 h-12 rounded-full bg-surface/90 grid place-items-center" style={{ top: "calc(env(safe-area-inset-top,0px) + 14px)" }}><X /></button>
-          <div className="relative w-full aspect-video"><ServCeyPlayer key={playing.v.episodeId} src={playing.url} title={playing.v.animeTitle} subtitle={`${displaySeason(playing.v.seasonLabel)}, épisode ${playing.v.episodeNumber}`} storageKey={`offline-${playing.v.episodeId}`} resume={limits.resumeDownloads} resumeRewind={5} hasNext={!!nextOf(playing.v)} onNext={() => { const n = nextOf(playing.v); if (n) void play(n); }} /></div>
+          <Stage className="shrink-0"><ServCeyPlayer poster={playing.v.thumbnailUrl} key={playing.v.episodeId} src={playing.url} title={playing.v.animeTitle} subtitle={`${displaySeason(playing.v.seasonLabel)}, épisode ${playing.v.episodeNumber}`} storageKey={`offline-${playing.v.episodeId}`} resume={limits.resumeDownloads} resumeRewind={5} hasNext={!!nextOf(playing.v)} onNext={() => { const n = nextOf(playing.v); if (n) void play(n); }} /></Stage>
           <div className="px-5 pt-5"><h2 className="font-display font-black text-[24px] leading-tight">{playing.v.animeTitle}</h2><p className="mt-1 text-muted-foreground font-medium">{displaySeason(playing.v.seasonLabel)} · Épisode {playing.v.episodeNumber} · {playing.v.language}</p><span className="inline-flex mt-3 gap-2 items-center text-xs text-primary font-bold"><ShieldCheck className="w-4 h-4" />Fichier téléchargé : aucune publicité</span></div>
           <div className="px-5 mt-4 flex gap-3">{[[-1, "← Précédent"], [1, "Suivant →"]].map(([step, label]) => { const n = around(playing.v, step as number); return <button key={label} disabled={!n} onClick={() => n && void play(n)} className="flex-1 h-13 rounded-2xl border border-border font-extrabold disabled:opacity-30">{label}</button>; })}</div>
           <ul className="px-5 mt-4 space-y-2">{(groups.find((g) => g.id === playing.v.animeId)?.items ?? []).filter((v) => displaySeason(v.seasonLabel) === displaySeason(playing.v.seasonLabel) && v.language === playing.v.language).map((v) => <li key={v.episodeId}><button onClick={() => void play(v)} className={`w-full h-14 px-4 rounded-2xl text-left font-extrabold ${v.episodeId === playing.v.episodeId ? "bg-primary text-primary-foreground" : "bg-surface"}`}>Épisode {v.episodeNumber}</button></li>)}</ul>

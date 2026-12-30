@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchEpisodeSizes } from "@/api/episodes";
 import { useIsApp } from "@/hooks/useIsApp";
 import { fmtSize } from "@/lib/fileSize";
+import { handledLimit } from "@/lib/limits";
 import { hasVideo } from "@/lib/offlineDb";
 import { useDownloadsStore } from "@/stores/downloads";
 import type { Episode } from "@/types";
@@ -73,7 +74,7 @@ export function OfflineDownloadButton({ episode, animeTitle, seasonLabel, size, 
         language: episode.language,
         thumbnailUrl: episode.thumbnail_url,
       },
-    ]).catch((e) => toast.error(e instanceof Error ? e.message : "Téléchargement impossible."));
+    ]).catch((e) => { if (!handledLimit(e)) toast.error(e instanceof Error ? e.message : "Téléchargement impossible."); });
   };
 
   const busy = task?.status === "downloading" || task?.status === "pending";

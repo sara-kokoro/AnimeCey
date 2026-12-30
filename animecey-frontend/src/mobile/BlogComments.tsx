@@ -70,7 +70,7 @@ export function BlogComments({ slug }: { slug: string }) {
       <ul className="mt-5 space-y-5">
         {list.map((c) => (
           <li key={c.id} className="flex gap-3">
-            <ProfileAvatar id={c.avatar} size={40} />
+            <ProfileAvatar id={c.avatar} seed={c.username} size={40} />
             <div className="flex-1 min-w-0">
               <p className="text-[14px] font-bold">{c.username}<span className="ml-2 font-medium text-muted-foreground">{new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span></p>
               <p className="mt-1 text-[15.5px] leading-relaxed whitespace-pre-wrap break-words">{c.content}</p>

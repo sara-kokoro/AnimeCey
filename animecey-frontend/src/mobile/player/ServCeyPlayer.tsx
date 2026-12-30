@@ -3,24 +3,23 @@ import {
   AlertTriangle,
   Loader2,
   Maximize,
-  Smartphone,
   Minimize,
   Pause,
-  PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
   SkipForward,
-  Volume1,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { keepAwake, leaveTv, toggleTv, useTv } from "../lib/tv";
 
 
 interface Props {
   src: string;
   title?: string;
+  /** Image floutée affichée pendant le chargement. */
+  poster?: string;
   subtitle?: string;
   /** Clé pour retenir la position de lecture (ex. l'id de l'épisode). */
   storageKey?: string;
@@ -68,6 +67,7 @@ function writeValue(key: string, value: string) {
 export function ServCeyPlayer({
   src,
   title,
+  poster,
   subtitle,
   storageKey,
   onReady,
@@ -96,9 +96,7 @@ export function ServCeyPlayer({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [waiting, setWaiting] = useState(true);
   const [error, setError] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [cinema, setCinema] = useState(false);
-  const rotation = useRef(false);
+  const tv = useTv((s) => s.on);
   const [hoverTime, setHoverTime] = useState<{ x: number; t: number } | null>(null);
   const [flash, setFlash] = useState<{ side: "left" | "right"; id: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -109,7 +107,6 @@ export function ServCeyPlayer({
   const retryTimer = useRef<number | undefined>(undefined);
 
   const posKey = storageKey ? `servcey:pos:${storageKey}` : null;
-  const canPip = typeof document !== "undefined" && "pictureInPictureEnabled" in document;
 
   /* ── affichage / masquage des contrôles ─────────────────────────────── */
   const revealControls = useCallback(() => {
@@ -185,45 +182,13 @@ export function ServCeyPlayer({
     showNotice(`Vitesse ×${s}`);
   }, [showNotice]);
 
-  const leaveFullscreen = useCallback(() => {
-    rotation.current = false;
-    setCinema(false);
-    try { screen.orientation?.unlock?.(); } catch { /* API non disponible */ }
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-  }, []);
-  const toggleFullscreen = useCallback(async () => {
-    const el = wrapRef.current;
-    if (!el) return;
-    if (document.fullscreenElement || cinema) { leaveFullscreen(); return; }
-    try { await el.requestFullscreen(); } catch { setCinema(true); }
-  }, [cinema, leaveFullscreen]);
-  const toggleLandscape = useCallback(async () => {
-    if (rotation.current) { leaveFullscreen(); return; }
-    rotation.current = true;
-    const el = wrapRef.current;
-    try {
-      if (!document.fullscreenElement && el) await el.requestFullscreen();
-      const orientation = screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
-      if (!orientation?.lock) throw new Error("Orientation indisponible");
-      await orientation.lock("landscape");
-    } catch { setCinema(true); }
-  }, [leaveFullscreen]);
   useEffect(() => {
-    const back = (e: KeyboardEvent) => { if (e.key === "Escape") leaveFullscreen(); };
+    const back = (e: KeyboardEvent) => { if (e.key === "Escape") leaveTv(); };
     window.addEventListener("keydown", back);
-    return () => { window.removeEventListener("keydown", back); try { screen.orientation?.unlock?.(); } catch { /* non disponible */ } };
-  }, [leaveFullscreen]);
-
-  const togglePip = useCallback(async () => {
-    const v = videoRef.current;
-    if (!v) return;
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else await v.requestPictureInPicture();
-    } catch {
-      /* non pris en charge */
-    }
+    return () => window.removeEventListener("keydown", back);
   }, []);
+  // L'écran du téléphone reste allumé pendant la lecture.
+  useEffect(() => { keepAwake(playing); return () => keepAwake(false); }, [playing]);
 
   /* ── événements de la vidéo ─────────────────────────────────────────── */
   useEffect(() => {
@@ -355,13 +320,6 @@ export function ServCeyPlayer({
     return () => window.clearTimeout(id);
   }, [countdown, onNext]);
 
-  /* ── plein écran ────────────────────────────────────────────────────── */
-  useEffect(() => {
-    const onFs = () => { setFullscreen(!!document.fullscreenElement); if (!document.fullscreenElement) { setCinema(false); rotation.current = false; try { screen.orientation?.unlock?.(); } catch { /* non disponible */ } } };
-    document.addEventListener("fullscreenchange", onFs);
-    return () => document.removeEventListener("fullscreenchange", onFs);
-  }, []);
-
   /* ── clavier ────────────────────────────────────────────────────────── */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -380,55 +338,60 @@ export function ServCeyPlayer({
         case "ArrowUp": e.preventDefault(); changeVolume((videoRef.current?.volume ?? 1) + 0.1); break;
         case "ArrowDown": e.preventDefault(); changeVolume((videoRef.current?.volume ?? 1) - 0.1); break;
         case "m": toggleMute(); break;
-        case "f": toggleFullscreen(); break;
+        case "f": toggleTv(); break;
         default: return;
       }
       revealControls();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlay, seekBy, changeVolume, toggleMute, toggleFullscreen, revealControls]);
+  }, [togglePlay, seekBy, changeVolume, toggleMute, revealControls]);
 
   /* ── barre de progression (souris + tactile) ────────────────────────── */
-  const timeFromPointer = (clientX: number): number => {
+  const timeFromPointer = (clientX: number, clientY: number): number => {
     const bar = barRef.current;
     if (!bar || !duration) return 0;
     const rect = bar.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * duration;
+    // cadre tourné à 90° : la barre est verticale à l'écran
+    const part = rect.height > rect.width ? (clientY - rect.top) / rect.height : (clientX - rect.left) / rect.width;
+    return Math.min(1, Math.max(0, part)) * duration;
   };
 
   const onBarDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     dragging.current = true;
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-    seekTo(timeFromPointer(e.clientX));
+    seekTo(timeFromPointer(e.clientX, e.clientY));
   };
   const onBarMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const t = timeFromPointer(e.clientX);
-    const rect = barRef.current?.getBoundingClientRect();
-    if (rect) setHoverTime({ x: e.clientX - rect.left, t });
-    if (dragging.current) seekTo(t);
+    if (!dragging.current) return;
+    const t = timeFromPointer(e.clientX, e.clientY);
+    setHoverTime({ x: duration ? (t / duration) * 100 : 0, t });
+    seekTo(t);
   };
   const onBarUp = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     dragging.current = false;
+    setHoverTime(null);
     revealControls();
   };
 
   /* ── zone vidéo : clic, double-clic / double tape ───────────────────── */
   const onSurfaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
+    const turned = useTv.getState().rotated && window.innerHeight > window.innerWidth;
+    const width = turned ? rect.height : rect.width;
+    const x = turned ? e.clientY - rect.top : e.clientX - rect.left;
     const now = Date.now();
     const isDouble = now - lastTap.current.t < 300 && Math.abs(x - lastTap.current.x) < 60;
     lastTap.current = { t: now, x };
 
     if (isDouble) {
       if (tapTimer.current) window.clearTimeout(tapTimer.current);
-      const third = rect.width / 3;
+      const third = width / 3;
       if (x < third) { seekBy(-10); setFlash({ side: "left", id: now }); }
       else if (x > third * 2) { seekBy(10); setFlash({ side: "right", id: now }); }
-      else toggleFullscreen();
+      else toggleTv();
       revealControls();
       return;
     }
@@ -437,6 +400,7 @@ export function ServCeyPlayer({
       if (menuOpen) { setMenuOpen(false); return; }
       const coarse = window.matchMedia?.("(pointer: coarse)").matches;
       if (coarse && !controlsVisible) revealControls();   // mobile : un tap affiche les contrôles
+      else if (coarse) { if (playing) setControlsVisible(false); }
       else { togglePlay(); revealControls(); }
     }, 220);
   };
@@ -449,7 +413,6 @@ export function ServCeyPlayer({
 
   const pct = duration ? (current / duration) * 100 : 0;
   const bufPct = duration ? (buffered / duration) * 100 : 0;
-  const VolIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   const show = controlsVisible || !playing || menuOpen;
 
   return (
@@ -457,23 +420,13 @@ export function ServCeyPlayer({
       ref={wrapRef}
       tabIndex={0}
       onMouseMove={revealControls}
-      onTouchStart={() => { /* le tap est géré par la surface */ }}
-      className={cn(
-        "magi-player group/player relative w-full h-full bg-black select-none overflow-hidden outline-hidden",
-        cinema && "magi-cinema",
-        cinema && rotation.current && "magi-landscape",
-        !show && playing && "cursor-none",
-      )}
+      className={cn("magi-player relative w-full h-full bg-black text-white select-none overflow-hidden outline-hidden", !show && playing && "cursor-none")}
     >
-      <video
-        key={`${src}-${retryKey}`}
-        ref={videoRef}
-        src={src}
-        autoPlay
-        playsInline
-        preload="metadata"
-        className="absolute inset-0 w-full h-full object-contain bg-black"
-      />
+      {/* L'image vide évite le gros logo gris qu'Android affiche avant la vidéo. */}
+      <video key={`${src}-${retryKey}`} ref={videoRef} src={src} autoPlay playsInline preload="metadata" poster={BLANK} className="absolute inset-0 w-full h-full object-contain bg-black" />
+      <AnimatePresence>
+        {poster && current === 0 && !playing && !error && <motion.img key="cover" src={poster} alt="" referrerPolicy="no-referrer" initial={{ opacity: 0 }} animate={{ opacity: 0.55 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="pointer-events-none absolute inset-0 w-full h-full object-cover" />}
+      </AnimatePresence>
 
       {/* Surface cliquable */}
       <div className="absolute inset-0" onClick={onSurfaceClick} />
@@ -495,22 +448,17 @@ export function ServCeyPlayer({
         </div>
       )}
 
-      {/* Chargement */}
-      {waiting && !error && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <Loader2 className="w-12 h-12 text-primary animate-spin drop-shadow-lg" />
+      {/* Commandes centrales */}
+      {!error && countdown === null && (
+        <div className={cn("pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-300", tv ? "gap-16" : "gap-9", show || waiting ? "opacity-100" : "opacity-0")}>
+          <RoundBtn label="Reculer de 10 secondes" on={show && duration > 0} onClick={() => { seekBy(-10); revealControls(); }}><RotateCcw className={tv ? "w-9 h-9" : "w-7 h-7"} /></RoundBtn>
+          <button type="button" aria-label={playing ? "Pause" : "Lire"} onClick={(e) => { e.stopPropagation(); togglePlay(); revealControls(); }} className={cn("relative grid place-items-center rounded-full bg-primary text-primary-foreground active:scale-90 transition-transform", tv ? "w-24 h-24" : "w-[68px] h-[68px]", show ? "pointer-events-auto" : "pointer-events-none")}>
+            {waiting ? <Loader2 className={cn("animate-spin", tv ? "w-11 h-11" : "w-8 h-8")} /> : (
+              <motion.span key={playing ? "pause" : "play"} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.16 }}>{playing ? <Pause className={tv ? "w-11 h-11" : "w-8 h-8"} fill="currentColor" /> : <Play className={cn("ml-1", tv ? "w-11 h-11" : "w-8 h-8")} fill="currentColor" />}</motion.span>
+            )}
+          </button>
+          <RoundBtn label="Avancer de 10 secondes" on={show && duration > 0} onClick={() => { seekBy(10); revealControls(); }}><RotateCw className={tv ? "w-9 h-9" : "w-7 h-7"} /></RoundBtn>
         </div>
-      )}
-
-      {/* Gros bouton lecture */}
-      {!playing && !waiting && !error && countdown === null && (
-        <button
-          onClick={(e) => { e.stopPropagation(); togglePlay(); }}
-          aria-label="Lire"
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-2xl shadow-primary/30 hover:scale-105 active:scale-95 transition-transform"
-        >
-          <Play className="w-9 h-9 ml-1" fill="currentColor" />
-        </button>
       )}
 
       {/* Message court (reprise, vitesse...) */}
@@ -559,174 +507,48 @@ export function ServCeyPlayer({
         </div>
       )}
 
-      {/* Barre du haut */}
-      <div
-        className={cn(
-          "pointer-events-none absolute top-0 inset-x-0 px-3 md:px-5 pt-3 pb-10 bg-gradient-to-b from-black/80 to-transparent transition-opacity duration-300",
-          show ? "opacity-100" : "opacity-0",
-        )}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="shrink-0 rounded-md bg-primary text-primary-foreground text-[10px] md:text-xs font-display font-bold px-2 py-0.5 tracking-wide">
-            PLAYER 3.0
-          </span>
-          <div className="min-w-0">
-            {title && <p className="truncate text-white font-display font-semibold text-sm md:text-base leading-tight">{title}</p>}
-            {subtitle && <p className="truncate text-white/60 font-body text-[11px] md:text-xs">{subtitle}</p>}
-          </div>
-        </div>
+      {/* Barre du haut : le titre n'apparaît qu'en plein écran, la page l'affiche déjà sinon. */}
+      <div className={cn("pointer-events-none absolute top-0 inset-x-0 bg-linear-to-b from-black/80 to-transparent transition-opacity duration-300 flex items-start gap-3", tv ? "px-8 pt-6 pb-16" : "px-3 pt-2 pb-8", show ? "opacity-100" : "opacity-0")}>
+        <div className="min-w-0 flex-1">{tv && <>{title && <p className="truncate font-display font-black text-[22px] leading-tight">{title}</p>}{subtitle && <p className="mt-0.5 truncate text-white/75 text-[15px] font-medium">{subtitle}</p>}</>}</div>
+        <span className="shrink-0 rounded-full border border-white/35 px-2.5 py-1 text-[11px] font-bold leading-none">Player 3.0</span>
       </div>
 
       {/* Barre du bas */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={cn(
-          "absolute bottom-0 inset-x-0 px-3 md:px-5 pb-2 md:pb-3 pt-12 bg-gradient-to-t from-black/90 via-black/50 to-transparent transition-opacity duration-300",
-          show ? "opacity-100" : "opacity-0 pointer-events-none",
-        )}
-      >
-        {/* progression */}
-        <div
-          ref={barRef}
-          onPointerDown={onBarDown}
-          onPointerMove={onBarMove}
-          onPointerUp={onBarUp}
-          onPointerLeave={() => setHoverTime(null)}
-          className="group/bar relative h-5 flex items-center cursor-pointer touch-none"
-          role="slider"
-          aria-label="Position de lecture"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(duration)}
-          aria-valuenow={Math.round(current)}
-        >
-          <div className="relative w-full h-1 group-hover/bar:h-1.5 rounded-full bg-white/25 transition-all">
-            <div className="absolute inset-y-0 left-0 rounded-full bg-white/35" style={{ width: `${bufPct}%` }} />
-            <div className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${pct}%` }} />
-            <div
-              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-primary shadow-lg shadow-black/50 scale-0 group-hover/bar:scale-100 transition-transform"
-              style={{ left: `${pct}%` }}
-            />
-          </div>
-          {hoverTime && (
-            <div
-              className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded bg-black/85 px-2 py-0.5 text-[11px] font-body font-semibold text-white"
-              style={{ left: hoverTime.x }}
-            >
-              {fmt(hoverTime.t)}
-            </div>
-          )}
-        </div>
-
-        {/* boutons */}
-        <div className="flex items-center gap-1 md:gap-2 text-white">
-          <IconBtn label={playing ? "Pause" : "Lire"} onClick={togglePlay}>
-            {playing ? <Pause className="w-6 h-6" fill="currentColor" /> : <Play className="w-6 h-6" fill="currentColor" />}
-          </IconBtn>
-          <IconBtn label="Reculer de 10 secondes" onClick={() => seekBy(-10)} className="hidden sm:inline-flex">
-            <RotateCcw className="w-5 h-5" />
-          </IconBtn>
-          <IconBtn label="Avancer de 10 secondes" onClick={() => seekBy(10)} className="hidden sm:inline-flex">
-            <RotateCw className="w-5 h-5" />
-          </IconBtn>
-          {hasNext && (
-            <IconBtn label="Épisode suivant" onClick={() => onNext?.()}>
-              <SkipForward className="w-5 h-5" fill="currentColor" />
-            </IconBtn>
-          )}
-
-          <div className="group/vol hidden md:flex items-center">
-            <IconBtn label={muted ? "Activer le son" : "Couper le son"} onClick={toggleMute}>
-              <VolIcon className="w-5 h-5" />
-            </IconBtn>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={muted ? 0 : volume}
-              onChange={(e) => changeVolume(parseFloat(e.target.value))}
-              aria-label="Volume"
-              className="w-0 group-hover/vol:w-20 focus:w-20 transition-all duration-200 accent-primary cursor-pointer"
-            />
-          </div>
-
-          <span className="ml-1 font-body text-xs md:text-sm tabular-nums text-white/90 whitespace-nowrap">
-            {fmt(current)} <span className="text-white/50">/ {fmt(duration)}</span>
-          </span>
-
-          <div className="flex-1" />
-
-          {/* vitesse */}
+      <div onClick={(e) => e.stopPropagation()} className={cn("absolute bottom-0 inset-x-0 bg-linear-to-t from-black/90 via-black/45 to-transparent transition-opacity duration-300", tv ? "px-8 pb-5 pt-16" : "px-3 pb-1 pt-10", show ? "opacity-100" : "opacity-0 pointer-events-none")}>
+        <div className="flex items-center">
+          <span className={cn("flex-1 font-semibold tabular-nums whitespace-nowrap", tv ? "text-[16px]" : "text-[13px]")}>{fmt(current)} <span className="text-white/60">/ {fmt(duration)}</span></span>
           <div className="relative">
-            <button
-              onClick={() => setMenuOpen((o) => !o)}
-              aria-label="Vitesse de lecture"
-              className={cn(
-                "h-9 min-w-9 px-2 rounded-lg font-body font-bold text-xs md:text-sm transition-colors hover:bg-white/15",
-                speed !== 1 && "text-primary",
+            <button onClick={() => setMenuOpen((o) => !o)} aria-label="Vitesse de lecture" aria-expanded={menuOpen} className={cn("h-11 min-w-11 px-2 font-extrabold text-[14px]", speed !== 1 && "text-primary")}>×{speed}</button>
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.div initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }} transition={{ duration: 0.16 }} className="absolute bottom-11 -right-24 z-10 flex rounded-full bg-black/90 border border-white/20 p-1">
+                  {SPEEDS.map((v) => <button key={v} onClick={() => changeSpeed(v)} className={cn("h-10 min-w-10 px-1.5 rounded-full text-[13px] font-bold", v === speed ? "bg-primary text-primary-foreground" : "text-white")}>×{v}</button>)}
+                </motion.div>
               )}
-            >
-              ×{speed}
-            </button>
-            {menuOpen && (
-              <div className="absolute bottom-11 right-0 min-w-[110px] rounded-xl border border-white/15 bg-black/90 backdrop-blur p-1.5 shadow-2xl">
-                <p className="px-2.5 pt-1 pb-1.5 text-[10px] uppercase tracking-wider text-white/50 font-body font-semibold">
-                  Vitesse
-                </p>
-                {SPEEDS.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => changeSpeed(s)}
-                    className={cn(
-                      "w-full text-left px-2.5 py-1.5 rounded-lg text-sm font-body hover:bg-white/10",
-                      s === speed ? "text-primary font-bold" : "text-white",
-                    )}
-                  >
-                    {s === 1 ? "Normale" : `×${s}`}
-                  </button>
-                ))}
-              </div>
-            )}
+            </AnimatePresence>
           </div>
-
-          {canPip && (
-            <IconBtn label="Image dans l'image" onClick={togglePip} className="hidden md:inline-flex">
-              <PictureInPicture2 className="w-5 h-5" />
-            </IconBtn>
-          )}
-          <IconBtn label="Plein écran paysage" onClick={() => void toggleLandscape()}><Smartphone className="w-5 h-5 rotate-90" /></IconBtn>
-          <IconBtn label={fullscreen || cinema ? "Quitter le plein écran" : "Plein écran"} onClick={toggleFullscreen}>
-            {fullscreen || cinema ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
-          </IconBtn>
+          {hasNext && <IconBtn label="Épisode suivant" onClick={() => onNext?.()}><SkipForward className={tv ? "w-7 h-7" : "w-5 h-5"} fill="currentColor" /></IconBtn>}
+          <IconBtn label={tv ? "Quitter le plein écran" : "Plein écran"} onClick={toggleTv}>{tv ? <Minimize className="w-7 h-7" /> : <Maximize className="w-5 h-5" />}</IconBtn>
+        </div>
+        <div ref={barRef} onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} className={cn("relative flex items-center touch-none", tv ? "h-9" : "h-7")} role="slider" aria-label="Position de lecture" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(current)} aria-valuetext={fmt(current)}>
+          <div className={cn("relative w-full rounded-full bg-white/25 transition-[height] duration-200", hoverTime ? "h-2" : "h-1")}>
+            <div className="absolute inset-y-0 left-0 rounded-full bg-white/40" style={{ width: `${bufPct}%` }} />
+            <div className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${pct}%` }} />
+            <div className={cn("absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-primary transition-[width,height] duration-200", hoverTime ? "w-6 h-6" : "w-3.5 h-3.5")} style={{ left: `${pct}%` }} />
+          </div>
+          {hoverTime && <div className="pointer-events-none absolute bottom-9 -translate-x-1/2 rounded-full bg-primary text-primary-foreground px-3 py-1 text-[13px] font-extrabold tabular-nums" style={{ left: `${Math.min(94, Math.max(6, hoverTime.x))}%` }}>{fmt(hoverTime.t)}</div>}
         </div>
       </div>
     </div>
   );
 }
 
-function IconBtn({
-  children,
-  label,
-  onClick,
-  className,
-}: {
-  children: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        "h-9 w-9 inline-flex items-center justify-center rounded-lg text-white hover:bg-white/15 hover:text-primary active:scale-95 transition-all",
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+function RoundBtn({ children, label, on, onClick }: { children: React.ReactNode; label: string; on: boolean; onClick: () => void }) {
+  return <button type="button" aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }} className={cn("w-13 h-13 grid place-items-center rounded-full active:scale-75 transition-all duration-200", on ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none")}>{children}</button>;
+}
+
+function IconBtn({ children, label, onClick }: { children: React.ReactNode; label: string; onClick: () => void }) {
+  return <button type="button" aria-label={label} onClick={onClick} className="h-11 w-11 grid place-items-center active:scale-90 transition-transform">{children}</button>;
 }

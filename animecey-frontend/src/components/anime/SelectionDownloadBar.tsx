@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CloudDownload, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { fmtSize } from "@/lib/fileSize";
+import { handledLimit } from "@/lib/limits";
 import { useDownloadsStore, type NewDownloadTask } from "@/stores/downloads";
 
 export const MAX_SELECTION = 10;
@@ -38,7 +39,7 @@ export function SelectionDownloadBar({
       toast.success(n > 0 ? `${n} épisode${n > 1 ? "s" : ""} en téléchargement.` : "Déjà téléchargés ou en cours.");
       onDone();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Téléchargement impossible.");
+      if (!handledLimit(e)) toast.error(e instanceof Error ? e.message : "Téléchargement impossible.");
     } finally {
       setBusy(false);
     }

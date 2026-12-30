@@ -17,6 +17,7 @@ import { CHUNK_SIZE, deleteVideo, getPartial, hasVideo, putChunk, saveVideo } fr
 import { isNativeApp, nativePlugin, type NativeItem } from "@/lib/nativeDownloads";
 import { RICHADS } from "@/config/ads";
 import { getEntitlements } from "@/lib/entitlements";
+import { announceLimit, LimitError } from "@/lib/limits";
 import { compareEpisodes } from "@/lib/downloadOrder";
 import { ensureCover } from "@/lib/covers";
 import { getWifiOnly, isOnWifi } from "@/lib/appPrefs";
@@ -75,14 +76,14 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
     if (!useAuthStore.getState().isAuthenticated) throw new Error("Connecte-toi d’abord pour télécharger.");
     if (!navigator.onLine) throw new Error("Oups, pas de connexion internet. Reconnecte-toi ou ouvre tes téléchargements.");
     checkWifi();
-    if (!canSelect(getEntitlements().plan, items.length - 1)) throw new Error("5 épisodes maximum par sélection gratuite. Pro et Mage : sélection illimitée.");
+    if (!canSelect(getEntitlements().plan, items.length - 1)) throw new LimitError("selection", "5 épisodes maximum par sélection gratuite. Pro et Mage : sélection illimitée.");
     if (requesting) throw new Error("Une sélection est déjà en cours. Termine-la d’abord.");
     requesting = true;
     let added = 0;
     try {
       for (const item of [...items].sort(compareEpisodes)) {
         if (await hasVideo(item.episodeId) || get().tasks.some((t) => t.episodeId === item.episodeId && t.status !== "error")) continue;
-        if (!downloadsLeft()) { if (added) break; throw new Error(QUOTA_MSG); }
+        if (!downloadsLeft()) { if (added) { announceLimit("downloads"); break; } throw new LimitError("downloads", QUOTA_MSG); }
         if (!(await adGate())) break;
         added += await get().enqueue([{ ...item, seasonLabel: displaySeason(item.seasonLabel) }]);
       }
@@ -107,7 +108,7 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
     }
     // Téléchargement dans l'ordre des épisodes (saison 1 épisode 1, puis 2, 3...), quel que soit l'ordre des clics
     fresh.sort(compareEpisodes);
-    if (fresh.length && !downloadsLeft()) throw new Error(QUOTA_MSG);
+    if (fresh.length && !downloadsLeft()) throw new LimitError("downloads", QUOTA_MSG);
     fresh.splice(downloadsLeft());
     countDownloads(fresh.length);
     if (fresh.length > 0) {

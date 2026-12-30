@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { ChevronRight, Sparkles, Star, Play, Clock3 } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
 import { Link } from "@/lib/router";
 import type { Anime } from "@/types";
 import { art, kindOf } from "./lib/api";
@@ -17,7 +17,7 @@ export function Row({ title, to, children }: { title: string; to?: string; child
   return (
     <section className="mt-10">
       <div className="px-5 flex items-end justify-between gap-3">
-        <h2 className="min-w-0 flex items-center gap-2.5 font-display font-black text-[25px] leading-tight tracking-[-.6px]"><span className="w-1 h-7 rounded-full bg-primary shrink-0" /><Sparkles className="shrink-0 w-5 h-5 text-primary" />{title}</h2>
+        <h2 className="min-w-0 font-display font-black text-[27px] leading-[1.05] tracking-[-.9px]">{title}</h2>
         {to && <Link to={to} aria-label={`Tout voir : ${title}`} className="w-10 h-10 -mr-2 grid place-items-center text-primary"><ChevronRight className="w-7 h-7" /></Link>}
       </div>
       <div className="mt-4 px-5 flex gap-4 overflow-x-auto no-scrollbar snap-x scroll-px-5 pb-1">{children}</div>

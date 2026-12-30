@@ -3,7 +3,7 @@
  *   npm run build:app
  * Les écrans communs avec le site sont réutilisés ; seules quelques pièces sont remplacées ici.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -23,7 +23,14 @@ const localAssets = (): Plugin => ({
   },
 });
 
+/** Photos de profil : tout ce qui se trouve dans public/img/anime, cartoon et film. Ajoute une image, elle apparaît dans l'app. */
+const avatarFiles = ["anime", "cartoon", "film"].flatMap((dir) => {
+  const path = here(`./public/img/${dir}`);
+  return existsSync(path) ? readdirSync(path).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort().map((f) => `${dir}/${f}`) : [];
+});
+
 export default defineConfig({
+  define: { __MAGI_AVATARS__: JSON.stringify(avatarFiles) },
   root: here("./mobile"),
   publicDir: here("./public"),
   envDir: here("."),

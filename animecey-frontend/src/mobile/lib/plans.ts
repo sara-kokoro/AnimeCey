@@ -1,5 +1,7 @@
 /** Les plans payants de l'app : prix, durées et textes de la page des plans. Les droits eux-mêmes : src/lib/entitlements.ts */
 import { LIMITS } from "@/lib/entitlements";
+import type { PerkId } from "../art/PerkIcon";
+import { artUrl } from "../art/img";
 
 export type PaidPlan = "pro" | "mage";
 
@@ -19,15 +21,34 @@ export function priceFor(plan: PaidPlan, months: number): number {
 }
 
 export const perMonth = (plan: PaidPlan, months: number) => Math.round(priceFor(plan, months) / months / 10) * 10;
-export const money = (n: number) => `${n.toLocaleString("fr-FR")} F`;
+export const money = (n: number) => `${n.toLocaleString("fr-FR").replace(/\s/g, "\u00a0")}\u00a0F`;
 
+/** Prix hors zone franc, identiques en euros et en dollars : 1 pour Pro, 2 pour Mage par mois. */
+export const MONTHLY_WORLD: Record<PaidPlan, number> = { pro: 1, mage: 2 };
+export type Currency = "XOF" | "EUR" | "USD";
+export function worldPrice(plan: PaidPlan, months: number): number {
+  const base = MONTHLY_WORLD[plan] * months;
+  return months <= 1 ? base : Math.round(base * (1 - DISCOUNT) * 100) / 100;
+}
+export function priceLabel(plan: PaidPlan, months: number, currency: Currency): string {
+  if (currency === "XOF") return money(priceFor(plan, months));
+  const n = worldPrice(plan, months);
+  return `${n.toLocaleString("fr-FR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })} ${currency === "EUR" ? "€" : "$"}`;
+}
+export const isPaidPlan = (v: unknown): v is PaidPlan => v === "pro" || v === "mage";
+
+export interface Perk { icon: PerkId; title: string; text: string }
 export interface PlanCard {
   id: PaidPlan;
   name: string;
   tagline: string;
   badge?: string;
-  features: string[];
+  features: Perk[];
+  note?: string;
 }
+
+/** Les icônes d'app ne sont promises que si leurs images sont bien dans l'APK. */
+const hasIcons = ["maki", "bouh", "nuit"].some((n) => artUrl(`icons/${n}`));
 
 export const PLAN_CARDS: PlanCard[] = [
   {
@@ -35,32 +56,32 @@ export const PLAN_CARDS: PlanCard[] = [
     name: "Pro",
     tagline: "L'essentiel, sans les interruptions.",
     features: [
-      "Plus de pubs vidéo ni de pop-ups",
-      "Les annonces de nos partenaires restent",
-      "30 téléchargements par jour · reset à minuit UTC",
-      "Sélection d’épisodes illimitée",
-      "Téléchargements plus rapides",
-      `${LIMITS.pro.sessions} écrans en même temps, ${LIMITS.pro.profiles} profils`,
-      "3 icônes d'app à débloquer",
-      "Un épisode téléchargé reprend 5 secondes avant ton arrêt",
-      `${LIMITS.pro.requestsPerDay} demandes de titres par jour`,
+      { icon: "noads", title: "Plus de pub vidéo", text: "Ni avant tes épisodes, ni avant tes téléchargements, ni en pop-up." },
+      { icon: "download", title: "30 téléchargements par jour", text: "Trois fois plus qu'en gratuit. Le compteur repart à minuit UTC." },
+      { icon: "bolt", title: "Téléchargements plus rapides", text: "Tes épisodes arrivent plus vite dans ta poche." },
+      { icon: "select", title: "Sélection sans limite", text: "Coche toute une saison d'un coup, au lieu de 5 épisodes." },
+      { icon: "screens", title: `${LIMITS.pro.sessions} écrans en même temps`, text: "Toi sur ton téléphone, quelqu'un d'autre sur le sien." },
+      { icon: "profiles", title: `${LIMITS.pro.profiles} profils`, text: "Chacun son nom et sa photo." },
+      { icon: "resume", title: "Reprise au bon moment", text: "Un épisode téléchargé repart 5 secondes avant ton arrêt." },
+      { icon: "request", title: `${LIMITS.pro.requestsPerDay} demandes de titres par jour`, text: "Il manque un film ou un animé ? Demande-le." },
+      ...(hasIcons ? [{ icon: "icons" as const, title: "Icônes d'app à débloquer", text: "Change l'icône de MagiStream sur ton écran d'accueil." }] : []),
     ],
+    note: "Les annonces de nos partenaires restent affichées dans certaines pages.",
   },
   {
     id: "mage",
     name: "Mage",
-    tagline: "Tout Pro, plus tout le reste.",
+    tagline: "Tout Pro, et plus aucune limite.",
     badge: "Le plus complet",
     features: [
-      "Tout le plan Pro",
-      "Zéro pub, sous toutes ses formes",
-      "Téléchargements illimités chaque jour",
-      "Sélection d’épisodes illimitée",
-      "Téléchargements extrêmement rapides",
-      `${LIMITS.mage.sessions} écrans en même temps, ${LIMITS.mage.profiles} profils`,
-      "Export vers la galerie",
-      "Thèmes Blanc ivoire et Gris",
-      "Demandes de titres illimitées",
+      { icon: "crown", title: "Tout le plan Pro", text: "Chaque avantage de Pro est inclus." },
+      { icon: "noads", title: "Zéro pub, partout", text: "Même les annonces de nos partenaires disparaissent." },
+      { icon: "infinity", title: "Téléchargements illimités", text: "Aucun compteur, aucun jour à attendre." },
+      { icon: "bolt", title: "Vitesse maximale", text: "Le téléchargement le plus rapide de l'app." },
+      { icon: "screens", title: `${LIMITS.mage.sessions} écrans en même temps`, text: "Toute la maison regarde, personne n'est déconnecté." },
+      { icon: "profiles", title: `${LIMITS.mage.profiles} profils`, text: "Un espace pour chaque membre de la famille." },
+      { icon: "theme", title: "Thèmes Ivoire et Gris", text: "Change l'ambiance de toute l'app." },
+      { icon: "request", title: "Demandes de titres illimitées", text: "Demande tout ce qui te passe par la tête." },
     ],
   },
 ];

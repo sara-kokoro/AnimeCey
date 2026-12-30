@@ -36,7 +36,10 @@ import AppBlog, { AppBlogPost } from "./screens/AppBlog";
 import AppAccount from "./screens/AppAccount";
 import AppPlans from "./screens/AppPlans";
 import AppCode from "./screens/AppCode";
-import Catalogue from "@/components/screens/Catalogue";
+import AppPay from "./screens/AppPay";
+import AppCatalogue from "./screens/AppCatalogue";
+import { Celebration } from "./Celebration";
+import { Paywall } from "./Paywall";
 import Genres from "@/components/screens/Genres";
 import Search from "@/components/screens/Search";
 import Watch from "./screens/AppWatch";
@@ -96,6 +99,8 @@ function Shell() {
       <SessionNotice />
       {authed || /^\/(auth|legal|contact)/.test(path) ? <Outlet /> : <div className="min-h-screen grid content-center"><Empty eyes="happy" pose="wave" title="Connecte-toi d'abord." text="Un compte gratuit suffit pour entrer sur MagiStream."><Link to="/auth" className={cta}>Me connecter ou m'inscrire</Link></Empty></div>}
       <AdGate />
+      <Paywall />
+      <Celebration />
       {authed && <TabBar />}
       <DownloadAdModal />
       {authed && !asking && !introOn && <><CommunityPopup /><SurpriseMe /></>}
@@ -118,17 +123,22 @@ const ad = (path: string, load: () => Promise<{ default: ComponentType }>) => cr
 const routeTree = root.addChildren([
   r("/", AppHome), r("/anime/$id", AppDetail), r("/watch/$id", WatchGate), r("/telechargements", AppDownloads), r("/calendrier", AppCalendar),
   r("/blog", AppBlog), r("/blog/$slug", AppBlogPost), r("/parametres", AppAccount), r("/profile", AppAccount),
-  r("/catalogue", () => <Catalogue />), r("/genre/$slug", () => <Catalogue />), r("/genres", Genres), r("/search", Search),
-  r("/films", () => <Catalogue presetType="film" title="Films" subtitle="Le grand écran, dans ta main." />), r("/series", () => <Catalogue presetType="serie" title="Séries" subtitle="Encore un épisode. Promis." />),
-  r("/films-japanime", () => <Catalogue presetType="film" presetCategory="anime" title="Films Japanime" subtitle="L'animation japonaise en format long." />),
-  r("/plans", AppPlans), r("/code", AppCode), r("/auth", Auth), r("/notifications", Notifications), r("/legal", Legal), r("/contact", Contact), r("/don", Don), r("/donate", Don), r("/pub", Pub),
+  r("/catalogue", () => <AppCatalogue />), r("/genre/$slug", () => <AppCatalogue />), r("/genres", Genres), r("/search", Search),
+  r("/films", () => <AppCatalogue preset="films" />), r("/series", () => <AppCatalogue preset="series" />),
+  r("/films-japanime", () => <AppCatalogue preset="japanime" />),
+  r("/plans", AppPlans), r("/code", AppCode), r("/paiement", AppPay), r("/auth", Auth), r("/notifications", Notifications), r("/legal", Legal), r("/contact", Contact), r("/don", Don), r("/donate", Don), r("/pub", Pub),
   admin.addChildren([
     ad("/", () => import("@/components/screens/admin/AdminDashboard")), ad("/animes", () => import("@/components/screens/admin/AdminAnimes")), ad("/blog", () => import("@/components/screens/admin/AdminBlog")),
     ad("/folders", () => import("@/components/screens/admin/AdminFolders")), ad("/users", () => import("@/components/screens/admin/AdminUsers")), ad("/broadcast", () => import("@/components/screens/admin/AdminBroadcast")), ad("/comments", () => import("@/components/screens/admin/AdminComments")),
   ]),
 ]);
+/** Fondu entre deux écrans. Les filtres et le passage d'un épisode à l'autre changent sans fondu. */
+const smooth = ({ fromLocation, toLocation }: { fromLocation?: { pathname: string }; toLocation: { pathname: string } }) => {
+  const [a, b] = [fromLocation?.pathname ?? "", toLocation.pathname];
+  return !a || a === b || (a.startsWith("/watch") && b.startsWith("/watch")) ? false : ["ecran"];
+};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const router = createRouter({ routeTree, scrollRestoration: true, defaultErrorComponent: Oops } as any);
+const router = createRouter({ routeTree, scrollRestoration: true, defaultErrorComponent: Oops, defaultViewTransition: { types: smooth } } as any);
 
 function Oops({ error }: { error: Error }) {
   return <div className="min-h-screen grid content-center"><Empty who="ghost" eyes="sad" title="Là, j'ai rien fait." text={`Cette page a trébuché : ${error.message}`}><button className={cta} onClick={() => location.assign("/")}>Retour à l'accueil</button></Empty></div>;

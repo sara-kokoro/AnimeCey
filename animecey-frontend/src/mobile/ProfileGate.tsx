@@ -4,6 +4,7 @@ import { Crown, Pencil, Plus, WifiOff } from "lucide-react";
 import { useNavigate } from "@/lib/router";
 import { useAuthStore } from "@/stores/auth";
 import { useEntitlements } from "@/lib/entitlements";
+import { announceLimit } from "@/lib/limits";
 import { Fox, Ghost, Pair } from "./art/Mascots";
 import { ProfileAvatar } from "./art/avatars";
 import { ProfileEditor } from "./ProfileEditor";
@@ -53,7 +54,6 @@ export const needsWelcome = () => {
 
 export function ProfileGate() {
   const { list, load, choose, offline } = useProfiles();
-  const navigate = useNavigate();
   const { limits } = useEntitlements();
   const logout = useAuthStore((s) => s.logout);
   const reset = useProfiles((s) => s.reset);
@@ -71,7 +71,7 @@ export function ProfileGate() {
       <div className="relative flex-1 grid content-center">
         <div className="grid grid-cols-2 gap-x-4 gap-y-8 py-8">
           {list.map((p, i) => (
-            <motion.button key={p.id} initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.07, type: "spring", stiffness: 300, damping: 20 }} onClick={() => (manage && p.id ? setEdit(p) : setEntering(p))} className="flex flex-col items-center gap-3 active:scale-95 transition-transform">
+            <motion.button key={p.id} initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.07, type: "spring", stiffness: 300, damping: 20 }} onClick={() => (manage ? setEdit(p) : setEntering(p))} className="flex flex-col items-center gap-3 active:scale-95 transition-transform">
               <span className="relative">
                 <ProfileAvatar id={p.avatar} size={122} className="ring-[3px] ring-foreground/90" />
                 {manage && <span className="absolute inset-0 rounded-full bg-background/55 grid place-items-center"><Pencil className="w-8 h-8" /></span>}
@@ -80,9 +80,8 @@ export function ProfileGate() {
             </motion.button>
           ))}
           <button onClick={() => {
-            if (limits.profiles === 1 || list.length >= limits.profiles) { const first = list[0]; if (first) choose(first); navigate("/plans"); }
-            else if (!offline) setEdit("new");
-            else { const first = list[0]; if (first) choose(first); navigate("/plans"); }
+            if (list.length >= limits.profiles) announceLimit("profiles");
+            else setEdit("new");
           }} className="flex flex-col items-center gap-3 active:scale-95 transition-transform" aria-label="Ajouter un profil : Premium">
             <span className="relative w-[122px] h-[122px] rounded-full border-[3px] border-dashed border-foreground/60 grid place-items-center"><Plus className="w-10 h-10" /><span className="absolute bottom-0 right-0 w-10 h-10 rounded-full bg-primary text-primary-foreground grid place-items-center"><Crown className="w-5 h-5" /></span></span>
             <span className="font-bold text-[16px]">Ajouter un profil</span><span className="text-xs text-primary font-bold">Pro & Mage</span>

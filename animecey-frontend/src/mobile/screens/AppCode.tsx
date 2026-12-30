@@ -1,123 +1,63 @@
-/** « J'ai un code » : un code est un plan payé d'avance, à coller ici. */
-import { useState } from "react";
-import { Loader2, Send } from "lucide-react";
-import { toast } from "sonner";
+/** « J'ai un code » : un seul champ. On vérifie, puis les félicitations s'ouvrent. */
+import { useRef, useState } from "react";
+import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
+import { ClipboardPaste } from "lucide-react";
 import api, { getApiError } from "@/api/axios";
-import { SOCIAL } from "@/config/social";
-import { PLAN_NAME, planOf, untilLabel } from "@/lib/entitlements";
-import { Link, useNavigate } from "@/lib/router";
+import { planOf } from "@/lib/entitlements";
 import { useAuthStore, type AuthUser } from "@/stores/auth";
 import { Navbar } from "../AppBar";
-import { Fox, Pair } from "../art/Mascots";
-import { openExternal } from "../lib/plans";
-import { Empty, cta } from "../ui";
-
-function Step({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
-  return (
-    <li className="flex gap-4">
-      <span className="shrink-0 w-9 h-9 rounded-full bg-primary text-primary-foreground font-display font-black text-[17px] grid place-items-center">{n}</span>
-      <div className="flex-1 min-w-0 pt-1">
-        <p className="font-bold text-[16.5px] leading-snug">{title}</p>
-        {children}
-      </div>
-    </li>
-  );
-}
+import { celebrate } from "../Celebration";
+import { cta } from "../ui";
 
 export default function AppCode() {
-  const nav = useNavigate();
-  const authed = useAuthStore((s) => s.isAuthenticated);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<AuthUser | null>(null);
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const shake = useAnimationControls();
   const clean = code.replace(/\s+/g, "").toUpperCase();
+  const canPaste = typeof navigator.clipboard?.readText === "function";
 
   const redeem = async () => {
     if (clean.length < 6 || busy) return;
+    input.current?.blur();
     setBusy(true);
+    setError("");
     try {
-      const { data } = await api.post<AuthUser | { user: AuthUser }>("/plans/redeem", { code: clean });
+      // La recherche reste visible un instant, même quand le serveur répond aussitôt.
+      const [{ data }] = await Promise.all([api.post<AuthUser | { user: AuthUser }>("/plans/redeem", { code: clean }), new Promise((r) => setTimeout(r, 1100))]);
       const fresh = ("user" in data ? data.user : data) as AuthUser;
       const cur = useAuthStore.getState().user;
-      if (cur) useAuthStore.getState().setUser({ ...cur, ...fresh });
-      setDone(fresh);
+      const user = cur ? { ...cur, ...fresh } : fresh;
+      if (cur) useAuthStore.getState().setUser(user);
+      const p = planOf(user);
+      celebrate(p.id, p.until);
     } catch (e) {
       const res = (e as { response?: { status?: number } }).response;
-      toast.error(!res ? "Pas de réseau. Réessaie dans un instant." : res.status === 404 ? "Ce code n'existe pas. Vérifie chaque caractère." : getApiError(e, "Ce code ne marche pas."));
-    } finally {
-      setBusy(false);
-    }
+      setError(!res ? "Pas de réseau. Réessaie dans un instant." : res.status === 404 ? "Ce code n'existe pas. Vérifie chaque caractère." : getApiError(e, "Ce code ne marche pas."));
+      void shake.start({ x: [0, -14, 12, -8, 6, 0], transition: { duration: 0.42 } });
+    } finally { setBusy(false); }
   };
 
-  if (done) {
-    const { id, until } = planOf(done);
-    return (
-      <div className="min-h-screen bg-background grid content-center">
-        <Empty
-          eyes="happy"
-          pose="victoire"
-          title="C'est activé."
-          text={id === "free" ? "Ton code a été accepté." : `Plan ${PLAN_NAME[id]} jusqu'au ${untilLabel(until)}. Les pubs s'en vont, les téléchargements accélèrent.`}
-        >
-          <button className={cta} onClick={() => window.location.replace("/")}>C'est parti</button>
-        </Empty>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background flex flex-col overflow-hidden">
       <Navbar />
-      <div className="pt-24 px-5 pb-40">
-        <div className="flex justify-center">
-          <Pair name="cadeau" size={220}><Fox size={150} pose="cle" eyes="happy" /></Pair>
+      <main className="relative flex-1 flex flex-col justify-center px-6 py-24">
+        <motion.span aria-hidden="true" className="absolute left-1/2 top-1/2 w-[130vw] h-[130vw] -ml-[65vw] -mt-[78vw] rounded-full" style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--primary) 24%, transparent), transparent 62%)" }} animate={{ scale: busy ? [1, 1.22, 1] : 1, opacity: clean.length ? 1 : 0.55 }} transition={busy ? { duration: 1.2, repeat: Infinity } : { duration: 0.5 }} />
+        <motion.h1 initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative text-center font-display font-black text-[42px] leading-none tracking-[-1.6px]">Ton code</motion.h1>
+        <motion.div animate={shake} className="relative mt-9">
+          <motion.div initial={{ y: 40, opacity: 0, scale: 0.94 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 200, damping: 22, delay: 0.06 }} className={`relative h-[84px] rounded-[28px] bg-surface border-2 overflow-hidden flex items-center transition-colors duration-300 ${error ? "border-destructive" : clean.length >= 6 ? "border-primary" : "border-border focus-within:border-primary"}`}>
+            <input ref={input} aria-label="Ton code" aria-invalid={!!error} aria-describedby={error ? "code-error" : undefined} value={code} disabled={busy} autoFocus onChange={(e) => { setCode(e.target.value); setError(""); }} onKeyDown={(e) => { if (e.key === "Enter") void redeem(); }} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" maxLength={48} placeholder="Tape ou colle-le"
+              className="min-w-0 flex-1 h-full bg-transparent outline-hidden text-center px-5 font-display font-black uppercase tracking-[3px] placeholder:normal-case placeholder:tracking-normal placeholder:font-semibold placeholder:text-[19px] placeholder:text-muted-foreground" style={{ fontSize: clean.length > 14 ? 18 : 26 }} />
+            {canPaste && !code && <button aria-label="Coller le code" onClick={() => void navigator.clipboard.readText().then((t) => setCode(t.trim().slice(0, 48)), () => input.current?.focus())} className="shrink-0 w-14 h-14 mr-3 rounded-[20px] bg-surface-2 text-primary grid place-items-center"><ClipboardPaste className="w-6 h-6" /></button>}
+            {busy && <motion.span aria-hidden="true" className="absolute inset-y-0 w-28 bg-linear-to-r from-transparent via-primary/60 to-transparent" initial={{ left: "-30%" }} animate={{ left: "110%" }} transition={{ duration: 0.95, repeat: Infinity, ease: "easeInOut" }} />}
+          </motion.div>
+        </motion.div>
+        <div className="relative min-h-14 py-3 grid place-items-center">
+          <AnimatePresence mode="wait">{(error || busy) && <motion.p key={error || "busy"} id="code-error" role={error ? "alert" : "status"} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={`text-center text-[15px] font-bold ${error ? "text-destructive" : "text-foreground/85"}`}>{error || "On cherche ton code…"}</motion.p>}</AnimatePresence>
         </div>
-        <h1 className="mt-3 font-display font-black text-[36px] leading-[1.02] tracking-[-1.4px] text-center">Un code ? On l'active.</h1>
-        <p className="mt-3 text-center text-[16px] leading-relaxed text-foreground/80">Un code, c'est un plan payé d'avance. Tu l'achètes une fois, tu le colles ici, et c'est tout.</p>
-
-        <ol className="mt-8 space-y-5">
-          <Step n={1} title="Choisis ton plan et ta durée.">
-            <Link to="/plans" className="mt-1.5 inline-block font-extrabold text-primary">Voir les plans</Link>
-          </Step>
-          <Step n={2} title="Paie par Mobile Money, puis demande ton code à l'équipe.">
-            {SOCIAL.telegram && (
-              <button onClick={() => openExternal(SOCIAL.telegram)} className="mt-2 inline-flex items-center gap-2 h-10 px-4 rounded-full border border-foreground/30 font-bold text-[14px]"><Send className="w-4 h-4" />Écrire sur Telegram</button>
-            )}
-          </Step>
-          <Step n={3} title="Colle ton code ici. Ton plan s'active tout de suite." />
-        </ol>
-
-        <p className="mt-7 rounded-2xl bg-surface border border-border p-4 text-[14.5px] leading-relaxed text-foreground/85">
-          Bon à savoir : un code ne marche qu'une seule fois. Si tu as déjà un plan, la durée du code s'ajoute à ce qu'il te reste.
-        </p>
-
-        {authed ? (
-          <div className="mt-7">
-            <label htmlFor="magi-code" className="block font-bold text-[15px]">Ton code</label>
-            <input
-              id="magi-code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void redeem(); }}
-              autoCapitalize="characters"
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={48}
-              placeholder="Colle ton code ici"
-              className="mt-2 w-full h-14 rounded-2xl bg-surface border border-border px-4 font-display font-black text-[20px] tracking-[2px] uppercase placeholder:normal-case placeholder:tracking-normal placeholder:font-medium placeholder:text-[16px] placeholder:text-muted-foreground"
-            />
-            <button onClick={() => void redeem()} disabled={clean.length < 6 || busy} className={`${cta} mt-4`}>
-              {busy && <Loader2 className="w-5 h-5 animate-spin" />}Activer mon code
-            </button>
-          </div>
-        ) : (
-          <div className="mt-7">
-            <p className="text-[15px] leading-relaxed text-foreground/80">Connecte-toi d'abord : le code s'ajoute à ton compte.</p>
-            <button onClick={() => nav("/auth")} className={`${cta} mt-4`}>Me connecter</button>
-          </div>
-        )}
-      </div>
+        <button onClick={() => void redeem()} disabled={clean.length < 6 || busy} className={`${cta} relative`}>Activer</button>
+      </main>
     </div>
   );
 }

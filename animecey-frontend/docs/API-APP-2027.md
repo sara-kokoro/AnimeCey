@@ -18,7 +18,18 @@ Un plan dont la date est passée vaut "free" (l'app le recalcule aussi toute seu
 Limite 1 (Gratuit), 2 (Pro), 6 (Mage). Au-delà, `POST /profiles` répond `403` avec un `detail` lisible
 (« Ton plan permet 2 profils. »). Les profils déjà créés restent.
 
+## Photos de profil
+Les photos viennent de `public/img/(anime, cartoon, film)` et sont embarquées dans l'app. Le serveur garde seulement une clé courte
+(ex. `anime-00489e79e0`) dans `avatar` d'un profil (`/profiles`), ou dans `avatar_url` du compte (`PUT /auth/me`) tant que `/profiles` n'existe pas.
+Pour ajouter une photo : dépose l'image dans l'un des trois dossiers puis reconstruis l'app. Ne renomme pas une image déjà utilisée.
+
 ## 4. Acheter et activer
+`POST /plans/checkout` reçoit maintenant aussi : `method` ("mobile_money" en Afrique, "paypal" ailleurs), `country` (code à 2 lettres),
+`currency` ("XOF", "EUR" ou "USD") et `phone` (Mobile Money seulement, ex. "+22890123456"). Les anciens champs ne changent pas.
+Pour PayPal, `pay_url` doit être une adresse `paypal.com` : l'app refuse d'ouvrir une page Mobile Money pour un pays PayPal.
+Sans réponse PayPal du serveur, l'app utilise ton lien PayPal.me s'il est rempli dans `src/config/payment.ts` (ou `VITE_PAYPAL_ME`).
+Hors zone franc : Pro 1 € ou 1 $ par mois, Mage 2 € ou 2 $ par mois (mêmes remises sur 3 mois et 1 an).
+
 `POST /plans/checkout` avec `{"plan": "pro" | "mage", "months": 1 | 3 | 12}` répond `{"pay_url": "https://…"}` (page Mobile Money).
 La confirmation de paiement (webhook de ton service de paiement) active le plan sur le compte ; l'app relit le compte à son retour.
 

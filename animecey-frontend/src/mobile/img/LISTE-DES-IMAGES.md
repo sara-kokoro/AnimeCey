@@ -53,30 +53,9 @@ et passe chaque fichier dans un compresseur (TinyPNG, oxipng) : visez moins de 1
 | canape.png | côte à côte devant un écran, popcorn | haut de la page des plans |
 | cadeau.png | Maki tient un cadeau, Bouh farceur derrière | page « J'ai un code » |
 
-## 4. Avatars de profil : `src/mobile/img/avatars/`  (carré, 512 x 512, **fond de couleur inclus**)
+## 4. Photos de profil
 
-L'app les recoupe en rond : garde le visage dans le cercle central (80 %).
-Les noms correspondent aux clés enregistrées sur le serveur, ne les change pas.
-
-| Fichier | Contenu | Couleur de fond d'origine |
-|---|---|---|
-| renard.png | Maki, yeux ouverts | rouge sombre #7c1d22 |
-| renard-clin.png | Maki, clin d'œil | bleu-vert #1f5c63 |
-| renard-casque.png | Maki, casque audio | violet #38315f |
-| renard-lunettes.png | Maki, lunettes | or #c99a2e |
-| renard-ninja.png | Maki, bandeau de ninja | noir #23262d |
-| renard-dodo.png | Maki endormi | bleu nuit #27405f |
-| fantome.png | Bouh, sourire | violet #4a2a6b |
-| fantome-clin.png | Bouh, clin d'œil | rouille #b8462b |
-| fantome-casque.png | Bouh, casque | vert #1d6b52 |
-| fantome-lunettes.png | Bouh, lunettes | rose #a33a5e |
-| fantome-roi.png | Bouh, couronne | noir #23262d |
-| fantome-dodo.png | Bouh endormi | bleu nuit #27405f |
-| magi-orange.png | le « M » de MagiStream sur orange | orange |
-| magi-nuit.png | le « M » orange sur noir | noir #15161a |
-| magi-ivoire.png | le « M » sur ivoire | ivoire #f3ead9 |
-
-Pour ajouter un avatar plus tard : dépose le PNG ici ET ajoute sa clé dans `src/mobile/art/avatars.tsx` (liste AVATARS et AVATAR_GROUPS).
+Elles ne sont plus ici : elles viennent de `public/img/anime`, `public/img/cartoon` et `public/img/film`. Ajoute une image dans un de ces dossiers, elle apparaît dans l'app.
 
 ## 5. Page des plans : `src/mobile/img/paywall/`  (affiches 400 x 600, format 2:3)
 
@@ -109,5 +88,5 @@ Elle remplace l'intro dessinée. Toucher l'écran la passe.
 
 ## Total à fournir
 
-Indispensables : 12 Maki + 7 Bouh + 3 duos + 15 avatars + 8 affiches + 1 décor + 3 icônes = 49 images.
+Indispensables : 12 Maki + 7 Bouh + 3 duos + 8 affiches + 1 décor + 3 icônes = 34 images.
 Réserve (pour la suite) : 4 Maki + 5 Bouh = 9 images.

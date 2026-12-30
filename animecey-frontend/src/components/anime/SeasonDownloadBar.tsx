@@ -3,6 +3,7 @@ import { CloudDownload, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useIsApp } from "@/hooks/useIsApp";
 import { fmtSize } from "@/lib/fileSize";
+import { handledLimit } from "@/lib/limits";
 import { useDownloadsStore } from "@/stores/downloads";
 import type { Episode } from "@/types";
 
@@ -82,7 +83,7 @@ export function SeasonDownloadBar({ episodes, animeTitle, seasonNumber, seasonLa
           : "Ces épisodes sont déjà téléchargés ou en cours.",
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Téléchargement impossible.");
+      if (!handledLimit(e)) toast.error(e instanceof Error ? e.message : "Téléchargement impossible.");
     } finally {
       setBusy(false);
     }

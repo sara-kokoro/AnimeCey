@@ -14,6 +14,7 @@ import { OfflineDownloadButton } from "@/components/player/OfflineDownloadButton
 import { ReportButton } from "@/components/report/ReportButton";
 import { sendReport } from "@/api/reports";
 import { useEntitlements } from "@/lib/entitlements";
+import { announceLimit, handledLimit } from "@/lib/limits";
 import { useAuthStore } from "@/stores/auth";
 import { useDownloadsStore } from "@/stores/downloads";
 import { canSelect } from "../lib/downloadRules";
@@ -95,7 +96,7 @@ export default function AppDetail() {
       const n = await enqueue(mine.filter((e) => sel?.includes(e.id)).map((e) => ({ episodeId: e.id, animeId: id, animeTitle: a.title, episodeNumber: e.episode_number, seasonLabel, language: e.language, thumbnailUrl: e.thumbnail_url })));
       setSel(null);
       if (n) toast.success(`${n} en téléchargement.`);
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Téléchargement impossible."); }
+    } catch (e) { if (!handledLimit(e)) toast.error(e instanceof Error ? e.message : "Téléchargement impossible."); }
   };
   const round = "flex-1 h-[72px] rounded-[22px] bg-surface border border-border flex flex-col items-center justify-center gap-1.5 text-[12.5px] font-bold active:scale-95 transition-transform";
   const text = (a.synopsis ?? "").trim();
@@ -139,7 +140,7 @@ export default function AppDetail() {
           </div>
           <ul className="mt-5 space-y-6">{episodes.map((e) => (
             <li key={e.id}>
-              {sel && e.servcey1_available && <button aria-pressed={sel.includes(e.id)} onClick={() => { if (sel.includes(e.id)) return setSel(sel.filter((x) => x !== e.id)); if (!canSelect(plan, sel.length)) { toast.info("5 à la fois en gratuit. Pro et Mage : sélection illimitée."); nav("/plans"); return; } setSel([...sel, e.id]); }} className={`mb-2 w-full h-12 rounded-2xl border-2 border-primary font-extrabold ${sel.includes(e.id) ? "bg-primary text-primary-foreground" : ""}`}>{sel.includes(e.id) ? "✓ Sélectionné" : `Sélectionner l'épisode ${e.episode_number}`}</button>}
+              {sel && e.servcey1_available && <button aria-pressed={sel.includes(e.id)} onClick={() => { if (sel.includes(e.id)) return setSel(sel.filter((x) => x !== e.id)); if (!canSelect(plan, sel.length)) { announceLimit("selection"); return; } setSel([...sel, e.id]); }} className={`mb-2 w-full h-12 rounded-2xl border-2 border-primary font-extrabold ${sel.includes(e.id) ? "bg-primary text-primary-foreground" : ""}`}>{sel.includes(e.id) ? "✓ Sélectionné" : `Sélectionner l'épisode ${e.episode_number}`}</button>}
               <Link to={`/watch/${e.id}`} className="block relative aspect-video rounded-[22px] overflow-hidden bg-surface active:scale-[.98] transition-transform"><Img src={e.thumbnail_url || art(a)} className="w-full h-full object-cover" /><span className="absolute inset-0 grid place-items-center bg-background/20"><span className="w-16 h-16 rounded-full bg-primary text-primary-foreground grid place-items-center"><Play className="w-7 h-7 fill-current ml-1" /></span></span></Link>
               <div className="mt-3 flex items-center gap-3"><div className="flex-1 min-w-0"><h3 className="font-display font-extrabold text-[18px] leading-snug">{e.title ? `${e.episode_number}. ${e.title}` : `Épisode ${e.episode_number}`}</h3>{e.duration ? <p className="text-[13.5px] text-muted-foreground font-medium">{Math.max(1, Math.round(e.duration / 60))} min</p> : null}</div>
                 <OfflineDownloadButton episode={e} animeTitle={a.title} seasonLabel={seasonLabel} size={sizes.data?.[e.id] ?? null} /></div>

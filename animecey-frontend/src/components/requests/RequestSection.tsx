@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/drawer";
 import { getApiError } from "@/api/axios";
 import { makeRequest, searchRequestable, type RequestableTitle } from "@/api/requests";
+import { announceLimit } from "@/lib/limits";
 import { forgetContact, loadContact, saveContact } from "@/lib/requestContacts";
 import { useAuthStore } from "@/stores/auth";
 
@@ -88,6 +89,7 @@ function RequestDrawer({ item, onClose }: { item: RequestableTitle | null; onClo
       } else forgetContact();
       setStep("done");
     } catch (err) {
+      if ((err as { response?: { status?: number } }).response?.status === 429 && announceLimit("requests")) return;
       toast.error(getApiError(err, "Impossible d'envoyer la demande pour le moment."));
     } finally {
       setBusy(false);
