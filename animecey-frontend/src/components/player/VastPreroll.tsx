@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { loadVast, ping, type VastAd } from "@/lib/vast";
-import { fillRichAdsMacros } from "@/lib/richads";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const DEFAULT_WAIT_MS = 7000;
@@ -42,11 +41,10 @@ export function VastPreroll({
   useEffect(() => {
     let cancelled = false;
     const timeout = window.setTimeout(() => {
-      report("RichAds n'a pas répondu à temps");
+      report("La régie n'a pas répondu à temps");
       finish();
     }, maxWaitMs);
-    fillRichAdsMacros(url)
-      .then((u) => loadVast(u, 0, report))
+    loadVast(url, 0, report)
       .then((a) => {
         if (cancelled) return;
         if (!a) return finish();

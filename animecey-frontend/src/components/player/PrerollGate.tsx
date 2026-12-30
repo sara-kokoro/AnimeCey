@@ -1,16 +1,16 @@
 import { useState, type ReactNode } from "react";
 import { Play } from "lucide-react";
 import { VastPreroll } from "@/components/player/VastPreroll";
-import { RICHADS } from "@/config/ads";
+import { PREROLL } from "@/config/ads";
 
 /**
- * Pré-roll RichAds devant le lecteur (ServCey ou iframe). À placer dans le cadre du lecteur.
+ * Pré-roll OnClickA devant le lecteur (ServCey ou iframe). À placer dans le cadre du lecteur.
  * Donner `key={id de l'épisode}` : changer de serveur ne rejoue pas la pub.
  * Aucune pub disponible ou erreur : l'épisode démarre.
  */
 export function PrerollGate({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [phase, setPhase] = useState<"idle" | "ad" | "done">("idle");
-  const url = RICHADS.preroll.trim();
+  const url = PREROLL.vast.trim();
 
   if (!enabled || !url || phase === "done" || !navigator.onLine) return <>{children}</>;
   if (phase === "ad") return <VastPreroll url={url} onDone={() => setPhase("done")} />;
