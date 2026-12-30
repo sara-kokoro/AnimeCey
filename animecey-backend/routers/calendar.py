@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import Anime, Episode
-from models_calendar import CalendarEntry
+from models_calendar import CalendarEntry, TmdbRelease
 from models_catalog import EpisodeServer
 from services import calendar_sync
 
@@ -119,3 +119,37 @@ async def get_calendar(week: int = Query(0, ge=-4, le=4), db: AsyncSession = Dep
             }
         )
     return {"week_start": monday.isoformat(), "entries": items}
+
+
+@router.get("/releases")
+async def get_releases(week: int = Query(0, ge=-4, le=4), db: AsyncSession = Depends(get_db)):
+    """Films et séries annoncés par TMDB pour la semaine (les épisodes d'animés viennent déjà d'AniList)."""
+    today = datetime.now(ZoneInfo(calendar_sync.SOURCE_TZ)).date()
+    monday = today - timedelta(days=today.weekday()) + timedelta(weeks=week)
+    rows = (
+        await db.execute(
+            select(TmdbRelease)
+            .where(TmdbRelease.release_date >= monday, TmdbRelease.release_date < monday + timedelta(days=7))
+            .order_by(TmdbRelease.release_date, TmdbRelease.popularity.desc())
+        )
+    ).scalars().all()
+    return {
+        "week_start": monday.isoformat(),
+        "entries": [
+            {
+                "id": r.id,
+                "media": "film" if r.media == "movie" else "serie",
+                "kind": r.kind,
+                "title": r.title,
+                "season": r.season_number,
+                "episode": r.episode_number,
+                "episode_title": r.episode_title,
+                "overview": r.overview,
+                "poster_url": f"https://image.tmdb.org/t/p/w342{r.poster_path}" if r.poster_path else None,
+                "release_date": r.release_date.isoformat(),
+                "anime_id": r.anime_id,
+            }
+            for r in rows
+            if not (r.is_anime and r.media == "tv")
+        ],
+    }

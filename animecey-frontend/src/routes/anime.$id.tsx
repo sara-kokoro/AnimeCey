@@ -3,7 +3,7 @@ import AnimeDetail from "@/components/screens/AnimeDetail";
 import type { Anime } from "@/types";
 
 const SITE = "https://www.magi-stream.online";
-const API_BASE = import.meta.env.VITE_API_URL ?? "https://yumeflowerbot.cloud.mistral.run/api";
+const API_BASE = import.meta.env.VITE_API_URL ?? "https://legal-marilin-vianney-001f1b1c.koyeb.app/api";
 
 const clean = (s: string, n: number) => {
   const t = s.replace(/\s+/g, " ").trim();

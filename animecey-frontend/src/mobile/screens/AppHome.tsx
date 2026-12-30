@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
+import { formatDistanceToNow } from "date-fns";
+import { fr } from "date-fns/locale";
 import { CalendarDays, Shuffle } from "lucide-react";
 import { Link } from "@/lib/router";
-import { fetchFeatured, fetchLatest, fetchLiveHome, fetchTopWeek, fetchTrending } from "@/api/animes";
+import { fetchFeatured, fetchAnimes, fetchLatest, fetchLiveHome, fetchTopRated, fetchTopWeek, fetchTrending } from "@/api/animes";
+import { fetchCalendar } from "@/api/calendar";
 import { fetchContinueWatching } from "@/api/users";
 import { mediaUrl } from "@/api/blog";
 import { useAuthStore } from "@/stores/auth";
@@ -14,6 +17,11 @@ import { useBlogPack } from "../lib/blogPack";
 import { useProfiles } from "../lib/profiles";
 import { art, kindOf, type Resume } from "../lib/api";
 import { Empty, Img, PosterCard, Row, RowSkeleton, WideCard, cta } from "../ui";
+
+function Posters({ title, items, to }: { title: string; items?: Anime[]; to?: string }) {
+  if (!items?.length) return null;
+  return <Row title={title} to={to}>{items.slice(0, 14).map((a) => <PosterCard key={a.id} anime={a} />)}</Row>;
+}
 
 /** Deux affiches à la fois : un animé et un film ou une série. */
 function Duo({ pairs }: { pairs: [Anime, Anime | undefined][] }) {
@@ -68,6 +76,9 @@ export default function AppHome() {
   const live = useQuery({ queryKey: ["live-home"], queryFn: fetchLiveHome, staleTime: 5 * 60_000 });
   const top = useQuery({ queryKey: ["top-week"], queryFn: fetchTopWeek, staleTime: 5 * 60_000 });
   const latest = useQuery({ queryKey: ["latest"], queryFn: fetchLatest, staleTime: 5 * 60_000 });
+  const rated = useQuery({ queryKey: ["top-rated"], queryFn: fetchTopRated, staleTime: 5 * 60_000 });
+  const filmsJp = useQuery({ queryKey: ["films-japanime"], queryFn: () => fetchAnimes({ type: "film", category: "anime", sort: "recent", limit: 12 }), staleTime: 5 * 60_000 });
+  const calendar = useQuery({ queryKey: ["calendar", 0], queryFn: () => fetchCalendar(0), staleTime: 60_000 });
   const resume = useQuery<Resume[]>({ queryKey: ["continue-watching"], queryFn: fetchContinueWatching, enabled: authed });
   const blog = useBlogPack();
 
@@ -82,10 +93,15 @@ export default function AppHome() {
     const len = Math.min(6, Math.max(an.length, liveMix.length));
     return Array.from({ length: len }, (_, i) => [an[i] ?? liveMix[i], an[i] ? liveMix[i] : undefined] as [Anime, Anime | undefined]);
   }, [featured.data, trending.data, latest.data, liveMix]);
-  const going = (resume.data ?? []).filter((r) => r.anime.playable);
+  const going = (resume.data ?? []).filter((r) => r.anime.playable !== false);
   const loading = !pairs.length && [featured, trending, latest, live].some((q) => q.isLoading);
   const dead = !pairs.length && !loading;
   const hour = new Date().getHours();
+  const now = Date.now();
+  const released = (calendar.data?.entries ?? [])
+    .filter((e) => e.available || new Date(e.release_at).getTime() <= now)
+    .sort((a, b) => new Date(b.release_at).getTime() - new Date(a.release_at).getTime())
+    .slice(0, 16);
 
   return (
     <div className="min-h-screen bg-background">
@@ -102,10 +118,25 @@ export default function AppHome() {
       </div>}
 
       {going.length > 0 && <Row title={name ? `On reprend, ${name} ?` : "On reprend ?"}>{going.map((r) => <WideCard key={r.id} anime={r.anime} to={`/watch/${r.episode.id}`} progress={r.episode.duration ? Math.min(100, (r.progress_seconds / r.episode.duration) * 100) : 5} note={`Épisode ${r.episode.episode_number}`} />)}</Row>}
+      {released.length > 0 && <Row title="Derniers épisodes sortis" to="/calendrier">{released.map((e) => (
+        <Link key={e.id} to={e.anime_id ? `/anime/${e.anime_id}` : "/calendrier"} className="shrink-0 snap-start w-[70vw] max-w-[300px] active:scale-[.97] transition-transform">
+          <Img src={e.poster_url} alt="" className="w-full aspect-video rounded-[22px] object-cover object-top bg-surface" />
+          <h3 className="mt-3 font-display font-extrabold text-[17px] leading-snug line-clamp-1">{e.title}</h3>
+          <p className="mt-0.5 text-[13px] text-muted-foreground font-medium">{`Ép. ${e.episode} · ${e.language} · il y a ${formatDistanceToNow(new Date(e.release_at), { locale: fr })}`}</p>
+        </Link>))}</Row>}
       {trending.isLoading ? <RowSkeleton /> : !!trending.data?.length && <Row title="Tout le monde en parle" to="/catalogue?sort=score">{trending.data.slice(0, 12).map((a) => <WideCard key={a.id} anime={a} />)}</Row>}
       {!!liveMix.length && <Row title="Films et séries, les vrais acteurs" to="/catalogue?category=live">{liveMix.slice(0, 14).map((a) => <PosterCard key={a.id} anime={a} />)}</Row>}
       {!!top.data?.length && <Row title="Le top 10 de la semaine">{top.data.slice(0, 10).map((a, i) => <WideCard key={a.id} anime={a} rank={i + 1} />)}</Row>}
       {!!latest.data?.length && <Row title={hour >= 21 || hour < 5 ? "Fraîchement arrivés cette nuit" : "Fraîchement arrivés"} to="/catalogue?sort=recent">{latest.data.slice(0, 14).map((a) => <PosterCard key={a.id} anime={a} />)}</Row>}
+      <Posters title="Les mieux notés" items={rated.data} to="/catalogue?sort=score" />
+      <Posters title="Films japanime" items={filmsJp.data?.items} to="/films-japanime" />
+      {!!live.data?.top_week.length && <Row title="Top 10 films et séries">{live.data.top_week.slice(0, 10).map((a, i) => <WideCard key={a.id} anime={a} rank={i + 1} />)}</Row>}
+      <Posters title="Nouveautés du moment" items={live.data?.new_releases} to="/catalogue?category=live" />
+      <Posters title="Films et séries les mieux notés" items={live.data?.top_rated} to="/catalogue?category=live" />
+      <Posters title="Films à voir" items={live.data?.films} to="/films?category=live" />
+      <Posters title="Séries à regarder" items={live.data?.series} to="/series?category=live" />
+      {live.data?.genres.map((g) => <Posters key={g.genre} title={g.genre} items={g.items} to={`/genre/${encodeURIComponent(g.genre)}?category=live`} />)}
+      <Posters title="Derniers films et séries ajoutés" items={live.data?.latest} to="/catalogue?category=live" />
       {!!blog.data?.items.length && <Row title="Dans le journal" to="/blog">{blog.data.items.slice(0, 6).map((p) => (
         <Link key={p.id} to={`/blog/${p.slug}`} className="shrink-0 snap-start w-[78vw] max-w-[330px]">
           <Img src={p.cover_url ? mediaUrl(p.cover_url) : null} className="w-full aspect-video rounded-[22px] object-cover" />

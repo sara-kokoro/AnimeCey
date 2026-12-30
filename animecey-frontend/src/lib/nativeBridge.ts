@@ -3,7 +3,7 @@ import { fetchAd } from "@/api/ads";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const nat = (): any => (typeof window === "undefined" ? undefined : (window as any).MagiNative);
 
-const API_BASE: string = import.meta.env.VITE_API_URL ?? "https://yumeflowerbot.cloud.mistral.run/api";
+const API_BASE: string = import.meta.env.VITE_API_URL ?? "https://legal-marilin-vianney-001f1b1c.koyeb.app/api";
 
 function toDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

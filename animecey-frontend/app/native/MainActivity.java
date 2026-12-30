@@ -171,6 +171,31 @@ public class MainActivity extends BridgeActivity {
             return "default";
         }
 
+        /** Envoie le fichier APK installé (WhatsApp, Telegram, Bluetooth...) : aucun lien vers le dépôt. */
+        @JavascriptInterface
+        public void shareApk() {
+            new Thread(() -> {
+                try {
+                    java.io.File out = new java.io.File(ctx.getCacheDir(), "MagiStream.apk");
+                    try (java.io.InputStream in = new java.io.FileInputStream(ctx.getApplicationInfo().sourceDir);
+                         java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    }
+                    Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("application/vnd.android.package-archive");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.setClipData(android.content.ClipData.newRawUri("MagiStream", uri));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    runOnUiThread(() -> startActivity(Intent.createChooser(send, "Envoyer MagiStream")));
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Impossible de préparer le fichier", Toast.LENGTH_SHORT).show());
+                }
+            }).start();
+        }
+
         /** Ouvre un lien https dans le navigateur du téléphone (téléchargement de la mise à jour). */
         @JavascriptInterface
         public void openExternal(final String url) {

@@ -91,7 +91,7 @@ export default function AppAccount() {
       <section className="mx-5 mt-11 rounded-[26px] bg-surface border border-border p-5">
         <h2 className="font-display font-black text-[23px] leading-tight">Fais tourner l'app</h2>
         <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">Un pote sans MagiStream, c'est un pote à qui tu dois tout raconter.</p>
-        <button onClick={async () => { if ((await share("MagiStream pour Android", APP.apkUrl)) === "copied") toast.success("Lien copié. Colle-le dans ta discussion."); }} className={`${cta} mt-4`}><Send className="w-5 h-5" />Envoyer le lien</button>
+        <button onClick={() => (window as unknown as { MagiNative?: { shareApk?: () => void } }).MagiNative?.shareApk?.()} className={`${cta} mt-4`}><Send className="w-5 h-5" />Envoyer le fichier</button>
       </section>
 
       <Group title="Abonnement">

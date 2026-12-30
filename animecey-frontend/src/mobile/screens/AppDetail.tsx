@@ -5,7 +5,7 @@ import { Bookmark, Check, Clapperboard, CloudDownload, ExternalLink, Heart, Load
 import { toast } from "sonner";
 import { Link, useNavigate, useParams } from "@/lib/router";
 import { fetchAnime, fetchSimilar } from "@/api/animes";
-import { fetchSeasonLabels } from "@/api/catalog";
+import { ensureSeason, fetchSeasonLabels } from "@/api/catalog";
 import { fetchEpisodes, fetchEpisodeSizes } from "@/api/episodes";
 import { addFavorite, addToWatchlist, fetchFavorites, fetchWatchlist, removeFavorite, removeFromWatchlist } from "@/api/users";
 import { AdSlot } from "@/components/ads/AdSlot";
@@ -34,7 +34,6 @@ export default function AppDetail() {
   const y = useTransform(scrollY, [0, 500], [0, 130]);
 
   const { data: a, isLoading, isError, refetch } = useQuery({ queryKey: ["anime", id], queryFn: () => fetchAnime(id) });
-  const where = useQuery({ queryKey: ["where", id], queryFn: () => fetchWhere(id), enabled: !!a && !a.playable, staleTime: 3600_000, retry: false });
   const similar = useQuery({ queryKey: ["similar", id], queryFn: () => fetchSimilar(id), enabled: !!a, staleTime: 600_000 });
   const favs = useQuery<Ref[]>({ queryKey: ["favorites"], queryFn: fetchFavorites, enabled: authed });
   const list = useQuery<Ref[]>({ queryKey: ["watchlist-app"], queryFn: () => fetchWatchlist(), enabled: authed });
@@ -44,11 +43,27 @@ export default function AppDetail() {
   const [more, setMore] = useState(false);
   const [trailer, setTrailer] = useState(false);
   const [badLogo, setBadLogo] = useState(false);
-  useEffect(() => { setLang(null); setSeason(1); setMore(false); setBadLogo(false); window.scrollTo(0, 0); }, [id]);
+  const [preparing, setPreparing] = useState(false);
+  useEffect(() => { setLang(null); setSeason(1); setMore(false); setBadLogo(false); setPreparing(false); window.scrollTo(0, 0); }, [id]);
+  // Comme sur le site : un titre est lisible sauf si le serveur dit explicitement le contraire.
+  const playable = !!a;
+  const watchLabel = a?.type === "film" ? "Regarder le film" : a?.category === "live" ? "Regarder la série" : "Regarder l'animé";
   const L = lang ?? a?.languages_available?.[0] ?? "VOSTFR";
-  const labels = useQuery({ queryKey: ["season-labels", id], queryFn: () => fetchSeasonLabels(id), enabled: !!a?.playable });
-  const eps = useQuery({ queryKey: ["episodes", id, L, season], queryFn: () => fetchEpisodes(id, L, season), enabled: !!a?.playable });
+  const labels = useQuery({ queryKey: ["season-labels", id], queryFn: () => fetchSeasonLabels(id), enabled: playable });
+  const eps = useQuery({ queryKey: ["episodes", id, L, season], queryFn: () => fetchEpisodes(id, L, season), enabled: playable, refetchInterval: preparing ? 6000 : false });
   const episodes = eps.data ?? [];
+  // Saison pas encore récupérée : on demande sa préparation, puis la liste se rafraîchit seule.
+  useEffect(() => {
+    if (!playable || eps.isLoading || episodes.length || !labels.data?.length) {
+      setPreparing(false);
+      return;
+    }
+    let stale = false;
+    ensureSeason(id, L, season)
+      .then((x) => { if (!stale) setPreparing(x.preparing); })
+      .catch(() => { if (!stale) setPreparing(false); });
+    return () => { stale = true; };
+  }, [id, L, season, playable, eps.isLoading, episodes.length, labels.data?.length]);
   const mine = episodes.filter((e) => e.servcey1_available);
   const sizes = useQuery({ queryKey: ["episode-sizes", id, L, season, mine.length], queryFn: () => fetchEpisodeSizes(mine.map((e) => e.id)), enabled: mine.length > 0, staleTime: 3600_000 });
 
@@ -92,13 +107,8 @@ export default function AppDetail() {
       </div>
 
       <div className="px-5 pt-5">
-        {a.playable ? (
-          <button className={cta} disabled={!episodes.length} onClick={() => nav(`/watch/${episodes[0].id}`)}>{eps.isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Play className="w-6 h-6 fill-current" />}{episodes.length ? (a.type === "film" ? "Regarder le film" : `Regarder l'épisode ${episodes[0].episode_number}`) : eps.isLoading ? "Un instant" : "Bientôt en ligne"}</button>
-        ) : a.trailer_url ? (
-          <button className={cta} onClick={() => setTrailer(true)}><Clapperboard className="w-6 h-6" />Voir la bande-annonce</button>
-        ) : (
-          <button className={cta} onClick={() => document.getElementById("ou")?.scrollIntoView({ behavior: "smooth", block: "center" })}>Où le regarder</button>
-        )}
+        <button className={cta} disabled={!episodes.length} onClick={() => nav(`/watch/${episodes[0].id}`)}>{eps.isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Play className="w-6 h-6 fill-current" />}{episodes.length ? (watchLabel) : eps.isLoading ? "Un instant" : preparing ? "Préparation des épisodes" : watchLabel}</button>
+        {a.trailer_url && <button className="mt-3 w-full h-12 font-extrabold flex items-center justify-center gap-2" onClick={() => setTrailer(true)}><Clapperboard className="w-5 h-5" />Bande-annonce</button>}
         <div className="mt-3 flex gap-3">
           <button className={round} aria-pressed={inList} onClick={() => toggle("watchlist-app", inList, () => addToWatchlist(id, "planned"), () => removeFromWatchlist(id), "Dans ta liste. Bouh promet de ne pas y toucher.")}>{inList ? <Check className="w-6 h-6 text-primary" /> : <Bookmark className="w-6 h-6" />}Ma liste</button>
           <button className={round} aria-pressed={isFav} onClick={() => toggle("favorites", isFav, () => addFavorite(id), () => removeFavorite(id), "Coup de cœur enregistré.")}><Heart className={`w-6 h-6 ${isFav ? "fill-highlight text-highlight" : ""}`} />J'adore</button>
@@ -110,23 +120,7 @@ export default function AppDetail() {
         <AdSlot slot="detail" className="mt-6" />
       </div>
 
-      {!a.playable && (
-        <section id="ou" className="mx-5 mt-8 rounded-[26px] bg-surface border border-border p-5">
-          <div className="flex items-end gap-3">
-            <h2 className="flex-1 pb-3 font-display font-black text-[25px] leading-tight tracking-[-.6px]">Où le regarder ?</h2>
-            <Fox size={84} eyes="happy" className="-mt-12 shrink-0" />
-          </div>
-          {where.isLoading ? <div className="mt-3 h-16 rounded-2xl shimmer" /> : where.data?.providers.length ? (
-            <>
-              <ul className="mt-2 divide-y divide-border">{where.data.providers.slice(0, 6).map((p) => <li key={p.name} className="py-3 flex items-center gap-3.5"><Img src={p.logo_url} className="w-12 h-12 rounded-xl object-cover" /><span className="flex-1 font-extrabold">{p.name}</span><span className="text-[13.5px] text-muted-foreground font-semibold">{KIND[p.kind]}</span></li>)}</ul>
-              {where.data.link && <button onClick={() => openOutside(where.data!.link!)} className="mt-3 w-full h-13 rounded-2xl border border-foreground/30 font-extrabold flex items-center justify-center gap-2">Ouvrir les plateformes<ExternalLink className="w-5 h-5" /></button>}
-              <p className="mt-3 text-[12.5px] text-muted-foreground">Offres {where.data.country === "FR" ? "en France" : `du pays ${where.data.country}`}, données JustWatch via TMDB. Elles peuvent varier chez toi.</p>
-            </>
-          ) : <p className="mt-1 text-[15px] leading-relaxed text-muted-foreground">Je n'ai pas trouvé de plateforme pour ce titre. Ajoute-le à ta liste, on garde l'œil ouvert.</p>}
-        </section>
-      )}
-
-      {a.playable && a.type !== "film" && (
+      {playable && a.type !== "film" && (
         <section className="mt-10 px-5">
           <div className="flex items-end justify-between gap-3"><h2 className="font-display font-black text-[25px] tracking-[-.6px]">Les épisodes</h2>{mine.length > 1 && <button onClick={() => void downloadAll()} className="h-11 px-4 rounded-full bg-primary/12 text-primary font-extrabold text-[14px] flex items-center gap-2"><CloudDownload className="w-5 h-5" />Tout prendre</button>}</div>
           <div className="mt-4 -mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar">
@@ -139,10 +133,10 @@ export default function AppDetail() {
               <div className="mt-3 flex items-center gap-3"><div className="flex-1 min-w-0"><h3 className="font-display font-extrabold text-[18px] leading-snug">{e.title ? `${e.episode_number}. ${e.title}` : `Épisode ${e.episode_number}`}</h3>{e.duration ? <p className="text-[13.5px] text-muted-foreground font-medium">{Math.max(1, Math.round(e.duration / 60))} min</p> : null}</div>
                 <OfflineDownloadButton episode={e} animeTitle={a.title} seasonLabel={seasonLabel} size={sizes.data?.[e.id] ?? null} /></div>
             </li>))}</ul>
-          {!eps.isLoading && !episodes.length && <p className="mt-6 text-muted-foreground">Rien ici pour l'instant. Essaie une autre saison ou une autre langue.</p>}
+          {!eps.isLoading && !episodes.length && <p className="mt-6 text-muted-foreground">{preparing ? "Les épisodes se préparent, ils arrivent dans un instant." : "Rien ici pour l'instant. Essaie une autre saison ou une autre langue."}</p>}
         </section>
       )}
-      {a.playable && a.type === "film" && mine[0] && <div className="px-5 mt-6"><OfflineDownloadButton episode={mine[0]} animeTitle={a.title} seasonLabel="Film" size={sizes.data?.[mine[0].id] ?? null} /></div>}
+      {playable && a.type === "film" && mine[0] && <div className="px-5 mt-6"><OfflineDownloadButton episode={mine[0]} animeTitle={a.title} seasonLabel="Film" size={sizes.data?.[mine[0].id] ?? null} /></div>}
 
       {!!similar.data?.length && <Row title="Dans le même esprit">{similar.data.slice(0, 12).map((x) => <PosterCard key={x.id} anime={x} />)}</Row>}
       <div className="px-5 mt-10"><AnimeCredits animeId={id} /><ReportButton animeId={id} className="mt-8 px-5 py-3 rounded-full" /></div>
