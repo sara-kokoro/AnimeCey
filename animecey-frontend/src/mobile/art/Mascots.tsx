@@ -4,6 +4,7 @@
  *  - Bouh, le fantôme : son accompagnateur farceur, coiffé d'un seau de pop-corn.
  */
 import { useId, type CSSProperties } from "react";
+import { artUrl } from "./img";
 
 export type Eyes = "open" | "happy" | "wink" | "sad" | "sleep";
 
@@ -73,7 +74,7 @@ export function FoxHead({ eyes = "open" }: { eyes?: Eyes }) {
   );
 }
 
-export function Fox({
+function FoxSvg({
   size = 180,
   eyes = "open",
   pose = "wave",
@@ -169,7 +170,7 @@ export function GhostShape({ eyes = "happy", hat = true }: { eyes?: Eyes; hat?: 
   );
 }
 
-export function Ghost({ size = 170, eyes = "happy", className, style, animated = true }: Props) {
+function GhostSvg({ size = 170, eyes = "happy", className, style, animated = true }: Props) {
   return (
     <svg viewBox="0 -12 200 240" width={size} height={(size * 240) / 200} className={className} style={style} role="img" aria-label="Bouh le fantôme">
       <ellipse cx="100" cy="222" rx="42" ry="5" fill="#000" opacity=".3" />
@@ -181,7 +182,7 @@ export function Ghost({ size = 170, eyes = "happy", className, style, animated =
 }
 
 /** Le renard en plein bond, de profil (intro). */
-export function FoxLeap({ size = 220, className, style }: Props) {
+function FoxLeapSvg({ size = 220, className, style }: Props) {
   return (
     <svg viewBox="0 0 300 170" width={size} height={(size * 170) / 300} className={className} style={style} aria-hidden="true">
       <path d="M92 98 C60 112 26 112 6 86 C-2 72 8 58 22 64 C40 78 62 74 96 64 Z" fill="#f2701f" />
@@ -204,4 +205,68 @@ export function FoxLeap({ size = 220, className, style }: Props) {
       <ellipse cx="243" cy="50" rx="5.5" ry="7.5" fill={INK} /><circle cx="245" cy="47" r="2.2" fill="#fff" />
     </svg>
   );
+}
+
+/* ── Versions PNG : si l'image existe dans src/mobile/img/, elle remplace le dessin ci-dessus ─────────────── */
+
+/** Poses de Maki. wave, sit et box existaient déjà ; les autres ont leur propre image. */
+export type MakiPose = "wave" | "sit" | "box" | "reflechit" | "cherche" | "hors-ligne" | "victoire" | "cle" | "couronne" | "saute" | "court" | "montre";
+/** Poses de Bouh. Sans pose, l'image suit l'expression des yeux. */
+export type BouhPose = "coucou" | "rit" | "surpris" | "fait-peur" | "popcorn" | "signe" | "triche" | "boude";
+
+const MAKI_AUTRES: Record<string, string> = { reflechit: "reflechit", cherche: "cherche", "hors-ligne": "hors-ligne", victoire: "victoire", cle: "cle", couronne: "couronne", saute: "saute", court: "court", montre: "montre" };
+
+/** Nom du fichier maki/<nom>.png pour une pose et une expression. */
+function makiFile(pose: MakiPose, eyes: Eyes): string {
+  if (pose === "box") return "telecharge";
+  if (pose !== "wave" && pose !== "sit") return MAKI_AUTRES[pose];
+  if (eyes === "sad") return "triste";
+  if (eyes === "sleep") return "dodo";
+  if (eyes === "wink") return "clin-doeil";
+  if (pose === "sit") return eyes === "happy" ? "content" : "assis";
+  return "salut";
+}
+
+/** Nom du fichier bouh/<nom>.png. */
+function bouhFile(eyes: Eyes, pose?: BouhPose): string {
+  if (pose) return pose;
+  return eyes === "sad" ? "triste" : eyes === "sleep" ? "dodo" : eyes === "wink" ? "clin-doeil" : "content";
+}
+
+/** Pose du dessin SVG quand l'image n'est pas encore là. */
+function svgPose(pose: MakiPose): "wave" | "sit" | "box" {
+  if (pose === "wave" || pose === "sit" || pose === "box") return pose;
+  return pose === "victoire" || pose === "montre" || pose === "saute" || pose === "court" ? "wave" : "sit";
+}
+
+function Picture({ url, alt, size, className, style, animated }: { url: string; alt: string; size: number; className?: string; style?: CSSProperties; animated: boolean }) {
+  return <img src={url} alt={alt} draggable={false} className={`${animated ? "magi-float" : ""} ${className ?? ""}`} style={{ width: size, height: "auto", ...style }} />;
+}
+
+export function Fox({ pose = "wave", ...rest }: Props & { pose?: MakiPose }) {
+  const eyes = rest.eyes ?? "open";
+  const url = artUrl(`maki/${makiFile(pose, eyes)}`);
+  if (!url) return <FoxSvg {...rest} eyes={eyes} pose={svgPose(pose)} />;
+  return <Picture url={url} alt="Maki le renard" size={rest.size ?? 180} className={rest.className} style={rest.style} animated={rest.animated ?? true} />;
+}
+
+export function Ghost({ pose, ...rest }: Props & { pose?: BouhPose }) {
+  const eyes = rest.eyes ?? "happy";
+  const url = artUrl(`bouh/${bouhFile(eyes, pose)}`);
+  if (!url) return <GhostSvg {...rest} eyes={eyes} />;
+  return <Picture url={url} alt="Bouh le fantôme" size={rest.size ?? 170} className={rest.className} style={rest.style} animated={rest.animated ?? true} />;
+}
+
+/** Le renard en plein bond (intro). Image : maki/saute.png, plus large que haute. */
+export function FoxLeap(props: Props) {
+  const url = artUrl("maki/saute");
+  if (!url) return <FoxLeapSvg {...props} />;
+  return <Picture url={url} alt="" size={props.size ?? 220} className={props.className} style={props.style} animated={false} />;
+}
+
+/** Image de groupe (duo/<nom>.png) ; sans fichier, rend le repli donné. */
+export function Pair({ name, size = 300, className, children }: { name: string; size?: number; className?: string; children?: React.ReactNode }) {
+  const url = artUrl(`duo/${name}`);
+  if (!url) return <>{children}</>;
+  return <img src={url} alt="" draggable={false} className={className} style={{ width: size, height: "auto" }} />;
 }

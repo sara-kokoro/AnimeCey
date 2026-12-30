@@ -1,5 +1,9 @@
+/* Image : src/mobile/img/decor/nuit.png (remplace ce dessin quand elle existe). */
+import { artUrl } from "./img";
 /** Décor du profil : un drive-in la nuit, l'écran allumé derrière les collines. */
 export function NightScene({ className }: { className?: string }) {
+  const pic = artUrl("decor/nuit");
+  if (pic) return <img src={pic} alt="" aria-hidden="true" draggable={false} className={`${className ?? ""} object-cover`} />;
   return (
     <svg viewBox="0 0 400 430" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">
       <defs>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { ChevronRight, Pencil, Send } from "lucide-react";
+import { ChevronRight, Lock, Pencil, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useNavigate } from "@/lib/router";
 import { fetchTopRated, fetchTopWeek } from "@/api/animes";
@@ -10,14 +10,17 @@ import { APP } from "@/config/app";
 import { getWifiOnly, setWifiOnly } from "@/lib/appPrefs";
 import { fmtSize } from "@/lib/fileSize";
 import { listVideos } from "@/lib/offlineDb";
+import { PLAN_NAME, untilLabel, useEntitlements } from "@/lib/entitlements";
 import { useAuthStore } from "@/stores/auth";
 import type { Anime } from "@/types";
 import { Navbar } from "../AppBar";
 import { NightScene } from "../art/NightScene";
 import { ProfileAvatar } from "../art/avatars";
+import { artUrl } from "../art/img";
 import { ProfileEditor } from "../ProfileEditor";
 import { usePrefs } from "../lib/prefs";
 import { useProfiles } from "../lib/profiles";
+import { THEMES, useTheme } from "../lib/theme";
 import { share } from "../lib/api";
 import { PosterCard, Row, Switch, WideCard, cta } from "../ui";
 
@@ -38,6 +41,23 @@ export default function AppAccount() {
   const [edit, setEdit] = useState(false);
   const [wifi, setWifi] = useState(getWifiOnly);
   const [stock, setStock] = useState("");
+  const { plan, until, paid, limits } = useEntitlements();
+  const theme = useTheme();
+  const [icon, setIcon] = useState("default");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const nativeIcons = typeof (window as any).MagiNative?.setAppIcon === "function";
+  const iconChoices = ["maki", "bouh", "nuit"].filter((n) => artUrl(`icons/${n}`));
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    try { const n = (window as any).MagiNative; if (typeof n?.getAppIcon === "function") setIcon(String(n.getAppIcon())); } catch { /* icône d'origine */ }
+  }, []);
+  const pickIcon = (id: string) => {
+    if (id !== "default" && !limits.appIcons) { toast.info("Les icônes à débloquer sont réservées aux plans Pro et Mage."); nav("/plans"); return; }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ok = (window as any).MagiNative?.setAppIcon?.(id);
+    if (ok) { setIcon(id); toast.success("Icône changée. Le lanceur peut mettre quelques secondes."); }
+    else toast.error("Cette icône n'est pas disponible dans cette version.");
+  };
   const list = useQuery<Ref[]>({ queryKey: ["watchlist-app"], queryFn: () => fetchWatchlist(), enabled: isAuthenticated });
   const favs = useQuery<Ref[]>({ queryKey: ["favorites"], queryFn: fetchFavorites, enabled: isAuthenticated });
   const top = useQuery({ queryKey: ["top-week"], queryFn: fetchTopWeek, staleTime: 300_000 });
@@ -74,6 +94,38 @@ export default function AppAccount() {
         <button onClick={async () => { if ((await share("MagiStream pour Android", APP.apkUrl)) === "copied") toast.success("Lien copié. Colle-le dans ta discussion."); }} className={`${cta} mt-4`}><Send className="w-5 h-5" />Envoyer le lien</button>
       </section>
 
+      <Group title="Abonnement">
+        <Line label="Mon plan" value={paid ? `${PLAN_NAME[plan]}, jusqu'au ${untilLabel(until)}` : "Gratuit"} to="/plans" />
+        <Line label="J'ai un code" to="/code" />
+      </Group>
+      <Group title="Apparence">
+        <div className="py-4 grid grid-cols-3 gap-3">
+          {THEMES.map((t) => {
+            const locked = t.id !== "sombre" && !limits.themes;
+            const on = (limits.themes ? theme.theme : "sombre") === t.id;
+            return (
+              <button key={t.id} aria-pressed={on} onClick={() => { if (locked) { toast.info("Les thèmes sont réservés au plan Mage."); nav("/plans"); return; } theme.set(t.id); }} className={`relative rounded-2xl p-2 text-left border-2 ${on ? "border-primary" : "border-border"}`}>
+                <span className="block h-16 rounded-xl overflow-hidden" style={{ background: t.swatch[0] }}><span className="block h-full w-full" style={{ background: `linear-gradient(135deg, transparent 62%, ${t.swatch[1]} 62%)` }} /></span>
+                <span className="mt-2 block font-bold text-[14px] leading-tight">{t.name}</span>
+                {locked && <Lock className="absolute top-3.5 right-3.5 w-4 h-4 text-foreground/80" />}
+              </button>
+            );
+          })}
+        </div>
+      </Group>
+      {nativeIcons && iconChoices.length > 0 && (
+        <Group title="Icône de l'app">
+          <div className="py-4 flex gap-3 overflow-x-auto no-scrollbar">
+            {[{ id: "default", name: "MagiStream", url: "/icon-512.png" }, ...iconChoices.map((n) => ({ id: n, name: n.charAt(0).toUpperCase() + n.slice(1), url: artUrl(`icons/${n}`) as string }))].map((o) => (
+              <button key={o.id} aria-pressed={icon === o.id} onClick={() => pickIcon(o.id)} className="relative shrink-0 w-[84px] text-center">
+                <img src={o.url} alt="" draggable={false} className={`w-[72px] h-[72px] mx-auto rounded-[18px] object-cover border-2 ${icon === o.id ? "border-primary" : "border-border"}`} />
+                <span className="mt-1.5 block font-bold text-[13px]">{o.name}</span>
+                {o.id !== "default" && !limits.appIcons && <Lock className="absolute top-1.5 right-2.5 w-4 h-4 text-foreground drop-shadow" />}
+              </button>
+            ))}
+          </div>
+        </Group>
+      )}
       <Group title="Téléchargements"><Line label="Mes épisodes" value={stock} to="/telechargements" /><Switch on={wifi} onChange={(v) => { setWifi(v); setWifiOnly(v); }} label="Wi-Fi seulement" hint="Les téléchargements attendent le Wi-Fi." /></Group>
       <Group title="Ambiance"><Switch on={prefs.intro} onChange={(v) => prefs.set("intro", v)} label="Intro à l'ouverture" hint="Touche l'écran pour la passer." /><Switch on={prefs.pranks} onChange={(v) => prefs.set("pranks", v)} label="Les blagues de Bouh" hint={prefs.pranks ? "Il passe la tête de temps en temps." : "Il boude dans son coin."} /></Group>
       <Group title="Quoi de neuf"><Line label="Notifications" to="/notifications" /><Line label="Calendrier des sorties" to="/calendrier" /><Line label="Demander un titre" to="/catalogue" /><Line label="La communauté" onClick={() => window.dispatchEvent(new Event("magi:open-community"))} /></Group>

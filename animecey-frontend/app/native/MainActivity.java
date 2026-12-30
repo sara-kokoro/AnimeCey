@@ -1,9 +1,11 @@
 package online.magistream.app;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -112,6 +114,61 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception e) {
                 return 0;
             }
+        }
+
+        /**
+         * Icône de l'app (plan Pro) : "default", "maki", "bouh" ou "nuit". Les alias de lanceur sont créés par
+         * scripts/prepare-android.py à partir de app/icons/*.png ; sans fichier, la fonction renvoie false.
+         */
+        @JavascriptInterface
+        public boolean setAppIcon(String name) {
+            try {
+                String want = (name == null || name.isEmpty() || name.equals("default"))
+                        ? "Default"
+                        : Character.toUpperCase(name.charAt(0)) + name.substring(1).toLowerCase();
+                String[] all = {"Default", "Maki", "Bouh", "Nuit"};
+                boolean known = false;
+                for (String a : all) {
+                    if (a.equals(want)) known = true;
+                }
+                if (!known) return false;
+                PackageManager pm = ctx.getPackageManager();
+                // on active d'abord la nouvelle icône, puis on éteint les autres : le lanceur n'est jamais sans icône
+                try {
+                    pm.setComponentEnabledSetting(new ComponentName(ctx, "online.magistream.app.Icon" + want),
+                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+                } catch (Exception e) {
+                    return false;
+                }
+                for (String a : all) {
+                    if (a.equals(want)) continue;
+                    try {
+                        pm.setComponentEnabledSetting(new ComponentName(ctx, "online.magistream.app.Icon" + a),
+                                PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+                    } catch (Exception ignored) {
+                        // alias absent : rien à éteindre
+                    }
+                }
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** Icône actuellement active : "default", "maki", "bouh" ou "nuit". */
+        @JavascriptInterface
+        public String getAppIcon() {
+            try {
+                PackageManager pm = ctx.getPackageManager();
+                String[] alts = {"maki", "bouh", "nuit"};
+                for (String a : alts) {
+                    String cls = "online.magistream.app.Icon" + Character.toUpperCase(a.charAt(0)) + a.substring(1);
+                    if (pm.getComponentEnabledSetting(new ComponentName(ctx, cls)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return a;
+                }
+            } catch (Exception ignored) {
+                // doute : icône d'origine
+            }
+            return "default";
         }
 
         /** Ouvre un lien https dans le navigateur du téléphone (téléchargement de la mise à jour). */

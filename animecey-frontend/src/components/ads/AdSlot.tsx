@@ -4,6 +4,7 @@ import { Link } from "@/lib/router";
 import { Megaphone } from "lucide-react";
 import { fetchAd, reportAdView, type AdSlotKey } from "@/api/ads";
 import { cn } from "@/lib/utils";
+import { useEntitlements } from "@/lib/entitlements";
 
 /**
  * Emplacement de pub manuelle (pubs créées avec /pub dans le bot).
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
  * - sinon : une invitation « Affiche ta pub ici » qui mène à la page /pub (contact annonceurs).
  * La vue est comptée une seule fois, quand l'emplacement apparaît à l'écran ; le clic est compté par le serveur.
  */
-export function AdSlot({ slot, className }: { slot: AdSlotKey; className?: string }) {
+function AdSlotInner({ slot, className }: { slot: AdSlotKey; className?: string }) {
   const { data } = useQuery({
     queryKey: ["ad", slot],
     queryFn: () => fetchAd(slot),
@@ -98,4 +99,10 @@ export function AdSlot({ slot, className }: { slot: AdSlotKey; className?: strin
       </div>
     </div>
   );
+}
+
+/** Le plan Mage retire aussi les pubs des annonceurs (dans l'app). */
+export function AdSlot(props: { slot: AdSlotKey; className?: string }) {
+  const hide = useEntitlements().hideHouseAds;
+  return hide ? null : <AdSlotInner {...props} />;
 }

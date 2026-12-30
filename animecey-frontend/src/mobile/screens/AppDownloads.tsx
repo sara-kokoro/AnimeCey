@@ -10,6 +10,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/compone
 import { getWifiOnly, setWifiOnly } from "@/lib/appPrefs";
 import { getCover, removeCover } from "@/lib/covers";
 import { compareEpisodes } from "@/lib/downloadOrder";
+import { useEntitlements } from "@/lib/entitlements";
 import { fmtSize } from "@/lib/fileSize";
 import { deleteVideo, getPlaybackUrl, listVideos, type OfflineVideo } from "@/lib/offlineDb";
 import { useDownloadsStore, type DownloadTask } from "@/stores/downloads";
@@ -49,6 +50,7 @@ function Now({ task, waiting, onCancel }: { task: DownloadTask; waiting: number;
 interface Group { id: number; title: string; items: OfflineVideo[]; size: number; cover?: string | null }
 
 export default function AppDownloads() {
+  const { limits } = useEntitlements();
   const [videos, setVideos] = useState<OfflineVideo[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [picked, setPicked] = useState<Set<number> | null>(null);
@@ -197,7 +199,7 @@ export default function AppDownloads() {
       {playing && (
         <div className="fixed inset-0 z-[90] bg-background flex flex-col justify-center" role="dialog" aria-label={playing.v.animeTitle}>
           <button onClick={stop} aria-label="Fermer le lecteur" className="absolute left-4 z-10 w-12 h-12 rounded-full bg-surface/90 grid place-items-center" style={{ top: "calc(env(safe-area-inset-top,0px) + 14px)" }}><X /></button>
-          <div className="relative w-full aspect-video"><ServCeyPlayer key={playing.v.episodeId} src={playing.url} title={playing.v.animeTitle} subtitle={`${playing.v.seasonLabel}, épisode ${playing.v.episodeNumber}`} storageKey={`offline-${playing.v.episodeId}`} hasNext={!!nextOf(playing.v)} onNext={() => { const n = nextOf(playing.v); if (n) void play(n); }} /></div>
+          <div className="relative w-full aspect-video"><ServCeyPlayer key={playing.v.episodeId} src={playing.url} title={playing.v.animeTitle} subtitle={`${playing.v.seasonLabel}, épisode ${playing.v.episodeNumber}`} storageKey={`offline-${playing.v.episodeId}`} resume={limits.resumeDownloads} resumeRewind={5} hasNext={!!nextOf(playing.v)} onNext={() => { const n = nextOf(playing.v); if (n) void play(n); }} /></div>
           <div className="px-5 pt-5"><h2 className="font-display font-black text-[24px] leading-tight">{playing.v.animeTitle}</h2><p className="mt-1 text-muted-foreground font-medium">Épisode {playing.v.episodeNumber}</p></div>
         </div>
       )}

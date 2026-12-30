@@ -2,21 +2,29 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { FoxLeap, Ghost } from "./art/Mascots";
+import { artVideo } from "./art/img";
 
 const WORD = [..."MagiStream"];
 const TOTAL = 3400;
+/** Si src/mobile/img/intro/intro.mp4 (ou .webm) existe, elle remplace l'animation dessinée. */
+const VIDEO_MAX = 20_000;
 
 export function Intro({ onDone }: { onDone: () => void }) {
   const calm = useReducedMotion();
+  const video = calm ? undefined : artVideo("intro/intro");
   const [show, setShow] = useState(true);
   useEffect(() => {
-    const t = setTimeout(() => setShow(false), calm ? 900 : TOTAL);
+    const t = setTimeout(() => setShow(false), calm ? 900 : video ? VIDEO_MAX : TOTAL);
     return () => clearTimeout(t);
-  }, [calm]);
+  }, [calm, video]);
   return (
     <AnimatePresence onExitComplete={onDone}>
       {show && (
         <motion.div exit={{ opacity: 0, scale: 1.06 }} transition={{ duration: 0.4 }} onClick={() => setShow(false)} className="fixed inset-0 z-[100] bg-background overflow-hidden" role="presentation" data-testid="intro">
+          {video ? (
+            <video src={video} autoPlay muted playsInline onEnded={() => setShow(false)} onError={() => setShow(false)} className="absolute inset-0 w-full h-full object-cover" />
+          ) : (
+            <>
           {/* faisceau du projecteur */}
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 0.6, 1] }} transition={{ duration: 0.7, times: [0, 0.4, 0.55, 1] }} className="absolute inset-0 origin-top"
             style={{ clipPath: "polygon(46% 0, 54% 0, 118% 100%, -18% 100%)", background: "linear-gradient(to bottom, color-mix(in oklab, var(--primary) 55%, transparent), color-mix(in oklab, var(--primary) 5%, transparent) 78%)" }} />
@@ -35,7 +43,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
           <div className="absolute inset-0 grid place-items-center">
             <div className="relative">
               <div aria-hidden="true" className="absolute bottom-full -mb-1 right-0 w-[100px] h-[112px] overflow-hidden flex items-end justify-center">
-                <motion.div initial={{ y: 120, rotate: 10 }} animate={{ y: [120, -4, 6], rotate: [10, -6, 0] }} transition={{ delay: 2, duration: 0.6, times: [0, 0.7, 1] }}><Ghost size={86} eyes="wink" animated={false} /></motion.div>
+                <motion.div initial={{ y: 120, rotate: 10 }} animate={{ y: [120, -4, 6], rotate: [10, -6, 0] }} transition={{ delay: 2, duration: 0.6, times: [0, 0.7, 1] }}><Ghost size={86} eyes="wink" pose="signe" animated={false} /></motion.div>
               </div>
               <h1 aria-label="MagiStream" className="relative z-10 bg-transparent font-display font-black text-[52px] leading-none tracking-[-2.5px] flex">
                 {WORD.map((c, i) => (
@@ -45,6 +53,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
               <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2.35 }} className="mt-4 text-center text-sm font-semibold text-muted-foreground">Un écran. Tous tes univers.</motion.p>
             </div>
           </div>
+            </>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

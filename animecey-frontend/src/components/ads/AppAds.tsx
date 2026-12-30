@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { APP_ADS } from "@/config/ads";
+import { useEntitlements } from "@/lib/entitlements";
 import { isNativeApp } from "@/lib/nativeDownloads";
 
 let loaded = false;
@@ -9,8 +10,9 @@ let loaded = false;
  * Les scripts sont ajoutés une seule fois, au premier affichage. Sur le site, ce composant ne fait rien.
  */
 export function AppAds() {
+  const { hideNetworkAds } = useEntitlements();
   useEffect(() => {
-    if (!isNativeApp() || loaded) return;
+    if (hideNetworkAds || !isNativeApp() || loaded) return;
     loaded = true;
     for (const { zone, src } of [APP_ADS.vignette, APP_ADS.inPagePush]) {
       if (!zone || !src) continue;
@@ -19,7 +21,7 @@ export function AppAds() {
       s.src = src;
       (document.body ?? document.documentElement).appendChild(s);
     }
-  }, []);
+  }, [hideNetworkAds]);
 
   return null;
 }

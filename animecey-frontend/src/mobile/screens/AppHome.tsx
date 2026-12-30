@@ -91,7 +91,7 @@ export default function AppHome() {
     <div className="min-h-screen bg-background">
       <Navbar />
       {loading && <div className="pt-24 px-5"><div className="mx-auto w-[212px] aspect-[2/3] rounded-[24px] shimmer" /><div className="mt-6 mx-auto w-2/3 h-9 rounded-xl shimmer" /></div>}
-      {dead && <div className="pt-24"><Empty who="ghost" eyes="sad" title="Le réseau a disparu." text="Pour une fois, ce n'est pas moi. Tes téléchargements marchent quand même.">
+      {dead && <div className="pt-24"><Empty pose="hors-ligne" eyes="sad" title="Le réseau a disparu." text="Pour une fois, ce n'est pas moi. Tes téléchargements marchent quand même.">
         <Link to="/telechargements" className={cta}>Voir mes téléchargements</Link>
         <button onClick={() => location.reload()} className="mt-2 w-full h-12 font-bold">Réessayer</button></Empty></div>}
       <Duo pairs={pairs} />

@@ -14,13 +14,17 @@ import { SurpriseMe } from "@/components/discovery/SurpriseMe";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { initNativeBridge } from "@/lib/nativeBridge";
 import { trackPing } from "@/lib/track";
+import { getEntitlements, useEntitlements } from "@/lib/entitlements";
 import { useAuthStore } from "@/stores/auth";
 import { syncNativeDownloads } from "@/stores/downloads";
 import { Intro } from "./Intro";
 import { needsWelcome, ProfileGate, Welcome } from "./ProfileGate";
+import { SessionNotice } from "./SessionNotice";
 import { TabBar } from "./TabBar";
 import { clearPrivateCache, persistCache, restoreCache } from "./lib/cache";
 import { usePrefs } from "./lib/prefs";
+import { installSession, usePlanSync } from "./lib/session";
+import { applyTheme, useTheme } from "./lib/theme";
 import { useProfiles } from "./lib/profiles";
 import { Empty, cta } from "./ui";
 import AppHome from "./screens/AppHome";
@@ -29,6 +33,8 @@ import AppDownloads from "./screens/AppDownloads";
 import AppCalendar from "./screens/AppCalendar";
 import AppBlog, { AppBlogPost } from "./screens/AppBlog";
 import AppAccount from "./screens/AppAccount";
+import AppPlans from "./screens/AppPlans";
+import AppCode from "./screens/AppCode";
 import Catalogue from "@/components/screens/Catalogue";
 import Genres from "@/components/screens/Genres";
 import Search from "@/components/screens/Search";
@@ -44,6 +50,9 @@ import { Link, useNavigate } from "@/lib/router";
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, gcTime: 24 * 3600_000 } } });
 restoreCache(qc);
 persistCache(qc);
+installSession();
+// thème choisi (Mage) appliqué avant le premier affichage, pour éviter un flash sombre
+applyTheme(getEntitlements().limits.themes ? useTheme.getState().theme : "sombre");
 
 /** Regarder demande un compte (les fiches, le calendrier et le journal restent ouverts à tous). */
 function WatchGate() {
@@ -60,6 +69,10 @@ function Shell() {
   const [introOn, setIntroOn] = useState(intro);
   const [welcome, setWelcome] = useState(needsWelcome);
   const done = useCallback(() => setIntroOn(false), []);
+  usePlanSync();
+  const { limits } = useEntitlements();
+  const theme = useTheme((s) => s.theme);
+  useEffect(() => { applyTheme(limits.themes ? theme : "sombre"); }, [limits.themes, theme]);
 
   useEffect(() => {
     trackPing();
@@ -82,6 +95,7 @@ function Shell() {
   return (
     <>
       <UpdateNotice />
+      <SessionNotice />
       <Outlet />
       <TabBar />
       <DownloadAdModal />
@@ -109,7 +123,7 @@ const routeTree = root.addChildren([
   r("/catalogue", () => <Catalogue />), r("/genre/$slug", () => <Catalogue />), r("/genres", Genres), r("/search", Search),
   r("/films", () => <Catalogue presetType="film" title="Films" subtitle="Le grand écran, dans ta main." />), r("/series", () => <Catalogue presetType="serie" title="Séries" subtitle="Encore un épisode. Promis." />),
   r("/films-japanime", () => <Catalogue presetType="film" presetCategory="anime" title="Films Japanime" subtitle="L'animation japonaise en format long." />),
-  r("/auth", Auth), r("/notifications", Notifications), r("/legal", Legal), r("/contact", Contact), r("/don", Don), r("/donate", Don), r("/pub", Pub),
+  r("/plans", AppPlans), r("/code", AppCode), r("/auth", Auth), r("/notifications", Notifications), r("/legal", Legal), r("/contact", Contact), r("/don", Don), r("/donate", Don), r("/pub", Pub),
   admin.addChildren([
     ad("/", () => import("@/components/screens/admin/AdminDashboard")), ad("/animes", () => import("@/components/screens/admin/AdminAnimes")), ad("/blog", () => import("@/components/screens/admin/AdminBlog")),
     ad("/folders", () => import("@/components/screens/admin/AdminFolders")), ad("/users", () => import("@/components/screens/admin/AdminUsers")), ad("/broadcast", () => import("@/components/screens/admin/AdminBroadcast")), ad("/comments", () => import("@/components/screens/admin/AdminComments")),

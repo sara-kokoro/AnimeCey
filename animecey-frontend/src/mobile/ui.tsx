@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "@/lib/router";
 import type { Anime } from "@/types";
 import { art, kindOf } from "./lib/api";
-import { Fox, Ghost, type Eyes } from "./art/Mascots";
+import { Fox, Ghost, type BouhPose, type Eyes, type MakiPose } from "./art/Mascots";
 
 export function Img({ src, alt = "", className = "", eager }: { src?: string | null; alt?: string; className?: string; eager?: boolean }) {
   const [bad, setBad] = useState(false);
@@ -59,10 +59,10 @@ export function RowSkeleton() {
   );
 }
 
-export function Empty({ who = "fox", eyes = "sad", pose = "sit", title, text, children }: { who?: "fox" | "ghost"; eyes?: Eyes; pose?: "wave" | "sit" | "box"; title: string; text: string; children?: ReactNode }) {
+export function Empty({ who = "fox", eyes = "sad", pose = "sit", ghostPose, title, text, children }: { who?: "fox" | "ghost"; eyes?: Eyes; pose?: MakiPose; ghostPose?: BouhPose; title: string; text: string; children?: ReactNode }) {
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center text-center px-8 py-10">
-      {who === "fox" ? <Fox size={168} eyes={eyes} pose={pose} /> : <Ghost size={160} eyes={eyes} />}
+      {who === "fox" ? <Fox size={168} eyes={eyes} pose={pose} /> : <Ghost size={160} eyes={eyes} pose={ghostPose} />}
       <h2 className="mt-5 font-display font-black text-[26px] leading-tight tracking-[-.6px]">{title}</h2>
       <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground max-w-[300px]">{text}</p>
       {children && <div className="mt-6 w-full max-w-[320px]">{children}</div>}

@@ -17,3 +17,4 @@ Le serveur est choisi au moment de la construction : `VITE_API_URL` (sinon la va
 - `../vite.app.config.ts` : construction (`npm run build:app`), sortie dans `www/`.
 - `native/` : téléchargements en arrière-plan et notifications (Java), copiés par `scripts/prepare-android.py`.
 - `debug.keystore` : clé de signature fixe, à garder pour que les mises à jour s'installent par-dessus l'ancienne version.
+- Clé de signature, secrets GitHub et icônes à débloquer : voir SIGNATURE.md et src/mobile/img/LISTE-DES-IMAGES.md.

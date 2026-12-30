@@ -28,6 +28,10 @@ interface Props {
   /** Passe à l'épisode suivant (bouton + lecture automatique à la fin). */
   onNext?: () => void;
   hasNext?: boolean;
+  /** Reprendre à la position retenue (par défaut oui). */
+  resume?: boolean;
+  /** Secondes à reculer par rapport à la position retenue en reprenant. */
+  resumeRewind?: number;
 }
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -68,6 +72,8 @@ export function ServCeyPlayer({
   onReady,
   onNext,
   hasNext = false,
+  resume = true,
+  resumeRewind = 0,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -210,11 +216,12 @@ export function ServCeyPlayer({
       setDuration(v.duration || 0);
       setWaiting(false);
       onReady?.();
-      if (posKey) {
+      if (posKey && resume) {
         const saved = readNumber(posKey, 0);
         if (saved > 10 && v.duration && saved < v.duration * 0.95) {
-          v.currentTime = saved;
-          showNotice(`Reprise à ${fmt(saved)}`);
+          const start = Math.max(0, saved - resumeRewind);
+          v.currentTime = start;
+          showNotice(`Reprise à ${fmt(start)}`);
         }
       }
     };

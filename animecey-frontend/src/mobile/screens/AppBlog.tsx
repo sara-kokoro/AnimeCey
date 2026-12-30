@@ -12,6 +12,7 @@ import { mediaUrl } from "@/api/blog";
 import { useAuthStore } from "@/stores/auth";
 import { Navbar } from "../AppBar";
 import { blogLikeState, setBlogLike, useBlogPack, type PackPost } from "../lib/blogPack";
+import { BlogComments } from "../BlogComments";
 import { share, SITE } from "../lib/api";
 import { Empty, Img, cta } from "../ui";
 
@@ -94,6 +95,7 @@ export function AppBlogPost() {
             <div className="mt-5 flex gap-2.5"><LikeButton slug={p.slug} initial={p.likes_count ?? 0} /><ShareButton p={p} /></div>
             <div className="mt-8 text-[17.5px] leading-[1.7]"><BlogContent content={p.content} nofollowLinks={p.is_sponsored && !p.dofollow} /></div>
             <AdSlot slot="blog_article" className="mt-10" />
+            <BlogComments slug={p.slug} />
             {next && <Link to={`/blog/${next.slug}`} className="mt-12 block rounded-[26px] overflow-hidden bg-surface border border-border"><Img src={cover(next)} className="w-full aspect-video object-cover" /><div className="p-5"><p className="font-bold text-primary">Et ensuite</p><h2 className="mt-1 font-display font-black text-[23px] leading-tight">{next.title}</h2></div></Link>}
           </div>
         </article>

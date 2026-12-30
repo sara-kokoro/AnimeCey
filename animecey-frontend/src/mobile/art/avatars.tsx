@@ -1,5 +1,6 @@
 /** Avatars de profil, embarqués dans l'app. La clé est ce qui est enregistré sur le serveur. */
 import { FoxHead, GhostShape, type Eyes } from "./Mascots";
+import { artUrl } from "./img";
 
 type Extra = "casque" | "lunettes" | "couronne" | "ninja";
 interface Def { who: "fox" | "ghost" | "mark"; bg: string; eyes?: Eyes; extra?: Extra; fg?: string }
@@ -69,6 +70,13 @@ export function MagiMark({ color = "currentColor" }: { color?: string }) {
 export function ProfileAvatar({ id, size = 96, className = "" }: { id?: string; size?: number; className?: string }) {
   const def = AVATARS[id ?? ""] ?? AVATARS.renard;
   const ghost = def.who === "ghost";
+  const pic = artUrl(`avatars/${AVATARS[id ?? ""] ? id : "renard"}`);
+  if (pic)
+    return (
+      <span className={`inline-block shrink-0 rounded-full overflow-hidden ${className}`} style={{ width: size, height: size, background: def.bg }}>
+        <img src={pic} alt="" draggable={false} className="w-full h-full object-cover" />
+      </span>
+    );
   return (
     <span className={`inline-block shrink-0 rounded-full overflow-hidden ${className}`} style={{ width: size, height: size, background: def.bg }}>
       <svg viewBox={def.who === "mark" ? "0 0 200 200" : ghost ? "0 0 200 200" : "0 -8 200 200"} width={size} height={size} aria-hidden="true">

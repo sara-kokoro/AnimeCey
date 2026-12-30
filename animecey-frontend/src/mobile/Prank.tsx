@@ -33,7 +33,7 @@ export function Prank() {
       {peek && (
         <motion.button key="p" initial={{ x: 110 }} animate={{ x: joke ? 0 : 42 }} exit={{ x: 130 }} transition={{ type: "spring", stiffness: 180, damping: 16 }} onClick={() => setJoke(JOKES[Math.floor(Math.random() * JOKES.length)])} aria-label="Toucher Bouh" className="fixed right-0 bottom-[104px] z-40 flex items-end">
           {joke && <motion.span initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} className="mb-14 max-w-[210px] rounded-2xl rounded-br-sm bg-foreground text-background text-left text-[14px] leading-snug font-semibold px-4 py-3">{joke}</motion.span>}
-          <Ghost size={92} eyes={joke ? "happy" : "wink"} />
+          <Ghost size={92} eyes={joke ? "happy" : "wink"} pose={joke ? "rit" : "coucou"} />
         </motion.button>
       )}
     </AnimatePresence>

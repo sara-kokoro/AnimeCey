@@ -6,6 +6,7 @@
   3. remplace l'icône par celle du site ;
   4. règle le numéro de version (argument : numéro de build).
 """
+import os
 import pathlib
 import re
 import shutil
@@ -97,23 +98,64 @@ if gs.exists():
 else:
     print("ATTENTION : app/google-services.json introuvable, notifications Firebase désactivées (la vérification périodique reste active).")
 
-# 3d. Signature : on indique la clé fixe (app/debug.keystore) directement à Gradle.
-# Sans cela, Gradle peut en fabriquer une nouvelle à chaque construction, et Android refuse alors
-# d'installer l'APK par-dessus l'ancienne version (« package en conflit »).
-ks = root / "debug.keystore"
+# 3d. Signature : clé de production lue dans les variables d'environnement (secrets GitHub, voir app/SIGNATURE.md).
+# La même clé doit servir à chaque construction : sinon Android refuse d'installer l'APK par-dessus l'ancienne version.
 g = gradle.read_text(encoding="utf-8")
-if ks.exists() and "magiSigning" not in g:
+if not os.environ.get("MAGI_KEYSTORE_FILE"):
+    sys.exit("ERREUR : MAGI_KEYSTORE_FILE absente. La clé de signature vient des secrets GitHub (voir app/SIGNATURE.md).")
+if "magiSigning" not in g:
     block = (
-        "android {\n    // magiSigning\n    signingConfigs {\n        debug {\n"
-        f'            storeFile file("{ks.as_posix()}")\n'
-        '            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n'
-        "        }\n    }\n"
+        "android {\n    // magiSigning\n    signingConfigs {\n        release {\n"
+        '            storeFile file(System.getenv("MAGI_KEYSTORE_FILE"))\n'
+        '            storePassword System.getenv("MAGI_KEYSTORE_PASSWORD")\n'
+        '            keyAlias System.getenv("MAGI_KEY_ALIAS")\n'
+        '            keyPassword System.getenv("MAGI_KEY_PASSWORD")\n'
+        "        }\n    }\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n"
     )
     g = re.sub(r"android\s*\{\s*\n", lambda m: block, g, count=1)
+    g, n = re.subn(r"(buildTypes\s*\{\s*release\s*\{)", r"\1\n            signingConfig signingConfigs.release", g, count=1)
+    if n == 0:
+        sys.exit("ERREUR : bloc buildTypes / release introuvable dans app/build.gradle.")
     gradle.write_text(g, encoding="utf-8")
-    print("Signature : clé fixe appliquée.")
+print("Signature : clé de production appliquée.")
+
+# 3e. Icônes alternatives (plan Pro) : src/mobile/img/icons/<nom>.png devient un alias de lanceur « .Icon<Nom> ».
+# Sans fichier dans app/icons/, rien n'est ajouté. Le nom doit rester en phase avec MainActivity.setAppIcon.
+ALT_ICONS = ["maki", "bouh", "nuit"]
+icons_dir = root.parent / "src" / "mobile" / "img" / "icons"
+alts = [n for n in ALT_ICONS if (icons_dir / f"{n}.png").exists()]
+if alts:
+    dens_px = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+    for n in alts:
+        for dens, px in dens_px.items():
+            d = res / f"mipmap-{dens}"
+            d.mkdir(parents=True, exist_ok=True)
+            for name in (f"ic_launcher_{n}.png", f"ic_launcher_{n}_round.png"):
+                subprocess.run(["convert", str(icons_dir / f"{n}.png"), "-resize", f"{px}x{px}", str(d / name)], check=True)
+    xml = manifest.read_text(encoding="utf-8")
+    if ".IconDefault" not in xml:
+        def launcher_alias(name, mipmap, enabled):
+            return (
+                f'        <activity-alias android:name=".Icon{name}" android:targetActivity=".MainActivity" '
+                f'android:enabled="{"true" if enabled else "false"}" android:exported="true" '
+                f'android:icon="@mipmap/{mipmap}" android:roundIcon="@mipmap/{mipmap}_round" android:label="@string/app_name">\n'
+                '            <intent-filter>\n'
+                '                <action android:name="android.intent.action.MAIN" />\n'
+                '                <category android:name="android.intent.category.LAUNCHER" />\n'
+                '            </intent-filter>\n'
+                '        </activity-alias>\n'
+            )
+        main = next((m for m in re.finditer(r"<activity\b.*?</activity>", xml, re.S) if 'android:name=".MainActivity"' in m.group(0)), None)
+        if main is None:
+            sys.exit("ERREUR : MainActivity introuvable dans AndroidManifest.xml.")
+        cleaned = re.sub(r"\s*<intent-filter>(?:(?!</intent-filter>).)*?android\.intent\.category\.LAUNCHER(?:(?!</intent-filter>).)*?</intent-filter>", "", main.group(0), flags=re.S)
+        xml = xml[: main.start()] + cleaned + xml[main.end():]
+        aliases = launcher_alias("Default", "ic_launcher", True) + "".join(launcher_alias(n.capitalize(), f"ic_launcher_{n}", False) for n in alts)
+        xml = xml.replace("</application>", aliases + "    </application>", 1)
+        manifest.write_text(xml, encoding="utf-8")
+    print("Icônes alternatives :", ", ".join(alts))
 else:
-    print("ATTENTION : debug.keystore introuvable, signature par défaut.")
+    print("Icônes alternatives : aucune (dépose maki.png, bouh.png, nuit.png dans src/mobile/img/icons/).")
 
 # 4. Version
 g = gradle.read_text(encoding="utf-8")

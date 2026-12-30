@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Pencil, Plus, WifiOff } from "lucide-react";
+import { Crown, Pencil, Plus, WifiOff } from "lucide-react";
 import { useNavigate } from "@/lib/router";
 import { useAuthStore } from "@/stores/auth";
-import { Fox, Ghost } from "./art/Mascots";
+import { useEntitlements } from "@/lib/entitlements";
+import { Fox, Ghost, Pair } from "./art/Mascots";
 import { ProfileAvatar } from "./art/avatars";
 import { ProfileEditor } from "./ProfileEditor";
 import { useProfiles, type Profile } from "./lib/profiles";
@@ -32,8 +33,10 @@ export function Welcome({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-[80] bg-background flex flex-col overflow-hidden px-6" style={{ paddingBottom: "calc(env(safe-area-inset-bottom,0px) + 28px)" }}>
       <Backdrop />
       <div className="relative flex-1 flex items-end justify-center pb-6">
-        <motion.div initial={{ x: -80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 160, damping: 18 }}><Fox size={176} /></motion.div>
-        <motion.div initial={{ y: -90, opacity: 0 }} animate={{ y: -34, opacity: 1 }} transition={{ delay: 0.35, type: "spring", stiffness: 140, damping: 14 }} className="-ml-6"><Ghost size={140} /></motion.div>
+        <Pair name="bienvenue" size={330}>
+          <motion.div initial={{ x: -80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 160, damping: 18 }}><Fox size={176} /></motion.div>
+          <motion.div initial={{ y: -90, opacity: 0 }} animate={{ y: -34, opacity: 1 }} transition={{ delay: 0.35, type: "spring", stiffness: 140, damping: 14 }} className="-ml-6"><Ghost size={140} /></motion.div>
+        </Pair>
       </div>
       <div className="relative">
         <h1 className="font-display font-black text-[40px] leading-[1.02] tracking-[-1.5px]">Salut, moi c'est Maki.</h1>
@@ -50,6 +53,8 @@ export const needsWelcome = () => {
 
 export function ProfileGate() {
   const { list, load, choose, offline } = useProfiles();
+  const navigate = useNavigate();
+  const { limits } = useEntitlements();
   const logout = useAuthStore((s) => s.logout);
   const reset = useProfiles((s) => s.reset);
   const [manage, setManage] = useState(false);
@@ -71,10 +76,19 @@ export function ProfileGate() {
               <span className="font-bold text-[16px] max-w-full truncate">{p.name}</span>
             </motion.button>
           ))}
-          {list.length < 5 && !offline && (
+          {list.length < limits.profiles && !offline && (
             <button onClick={() => setEdit("new")} className="flex flex-col items-center gap-3 active:scale-95 transition-transform">
               <span className="w-[122px] h-[122px] rounded-full border-[3px] border-dashed border-foreground/40 grid place-items-center"><Plus className="w-10 h-10" /></span>
               <span className="font-bold text-[16px] text-foreground/80">Ajouter</span>
+            </button>
+          )}
+          {list.length >= limits.profiles && !offline && (
+            <button onClick={() => { const first = list.find((p) => p.id) ?? list[0]; if (first) choose(first); navigate("/plans"); }} className="flex flex-col items-center gap-3 active:scale-95 transition-transform" aria-label="Ajouter un profil : réservé aux plans Pro et Mage">
+              <span className="relative w-[122px] h-[122px] rounded-full border-[3px] border-dashed border-foreground/40 grid place-items-center">
+                <Plus className="w-10 h-10" />
+                <span className="absolute bottom-0 right-0 w-10 h-10 rounded-full bg-primary text-primary-foreground grid place-items-center"><Crown className="w-5 h-5" /></span>
+              </span>
+              <span className="font-bold text-[16px] text-foreground/80">Plus de profils</span>
             </button>
           )}
         </div>

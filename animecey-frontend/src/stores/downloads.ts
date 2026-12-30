@@ -13,6 +13,7 @@ import { getStreamUrl } from "@/api/episodes";
 import { CHUNK_SIZE, deleteVideo, getPartial, hasVideo, putChunk, saveVideo } from "@/lib/offlineDb";
 import { isNativeApp, nativePlugin, type NativeItem } from "@/lib/nativeDownloads";
 import { RICHADS } from "@/config/ads";
+import { getEntitlements } from "@/lib/entitlements";
 import { compareEpisodes } from "@/lib/downloadOrder";
 import { ensureCover } from "@/lib/covers";
 import { getWifiOnly, isOnWifi } from "@/lib/appPrefs";
@@ -69,7 +70,7 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
   requestDownloads: async (items) => {
     checkWifi();
     if (get().adBatch) throw new Error("Une publicité de téléchargement est déjà ouverte.");
-    if (!RICHADS.vastTag.trim()) return get().enqueue(items); // pas de pub configurée : téléchargement direct
+    if (!RICHADS.vastTag.trim() || getEntitlements().hideNetworkAds) return get().enqueue(items); // pas de pub configurée, ou plan Pro / Mage : téléchargement direct
     // Réserver le lot avant les lectures IndexedDB pour éviter deux demandes simultanées.
     const id = ++batchSequence;
     set({ adBatch: { id, items: [] } });

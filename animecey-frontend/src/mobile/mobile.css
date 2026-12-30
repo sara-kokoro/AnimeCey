@@ -21,3 +21,25 @@ h1, h2, h3, h4, .font-display { font-family: "Outfit Variable", system-ui, sans-
 @keyframes magi-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.08); } }
 @keyframes magi-float { 50% { transform: translateY(-9px); } }
 @keyframes magi-twinkle { 50% { opacity: .25; } }
+
+/* Thèmes du plan Mage (choisis dans Moi, Apparence). Sombre est le thème d'origine : aucun attribut. */
+html[data-theme="ivoire"] {
+  color-scheme: light;
+  --background: #f6efe0; --foreground: #1c1611;
+  --surface: #fffaf0; --surface-2: #efe5d0;
+  --border: #dccfb2; --border-subtle: #e3d6bb; --input: #dccfb2;
+  --card: #fffaf0; --card-foreground: #1c1611; --popover: #fffaf0; --popover-foreground: #1c1611;
+  --secondary: #efe5d0; --secondary-foreground: #1c1611; --muted: #efe5d0;
+  --muted-foreground: #6b5f4d; --text-dim: #8c7f6a;
+  --primary: #e8600a; --primary-dim: #c85209; --primary-foreground: #1a0f06;
+  --accent: #e8600a; --accent-foreground: #1a0f06; --ring: #e8600a;
+}
+html[data-theme="gris"] {
+  color-scheme: dark;
+  --background: #25272c; --foreground: #f3f3f4;
+  --surface: #2f3238; --surface-2: #393c43;
+  --border: #464a52; --border-subtle: #3d4047; --input: #464a52;
+  --card: #2f3238; --card-foreground: #f3f3f4; --popover: #2f3238; --popover-foreground: #f3f3f4;
+  --secondary: #393c43; --secondary-foreground: #f3f3f4; --muted: #393c43;
+  --muted-foreground: #b3b6bd; --text-dim: #8d9199;
+}

@@ -7,6 +7,9 @@ export interface AuthUser {
   role: "user" | "admin";
   avatar_url?: string;
   created_at: string;
+  /** plan de l'app, renvoyé par le serveur (absent = gratuit) */
+  plan?: "free" | "pro" | "mage";
+  plan_expires_at?: string | null;
 }
 
 interface AuthState {
