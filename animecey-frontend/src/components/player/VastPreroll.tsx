@@ -4,6 +4,7 @@ import { loadVast, ping, type VastAd } from "@/lib/vast";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const DEFAULT_WAIT_MS = 7000;
+const MAX_AD_MS = 60000;
 const STALL_MS = 8000; // la pub n'avance plus : on passe à l'épisode
 
 /** Diagnostic : ouvrir le site avec ?addebug=1 affiche pourquoi une pub n'est pas passée. */
@@ -27,7 +28,6 @@ export function VastPreroll({
   maxWaitMs?: number;
 }) {
   const [ad, setAd] = useState<VastAd | null>(null);
-  const [left, setLeft] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const done = useRef(false);
   const fired = useRef<Set<string>>(new Set());
@@ -45,6 +45,8 @@ export function VastPreroll({
       finish();
     }, maxWaitMs);
     loadVast(url, 0, report)
+      // Une requête de pub échoue parfois sans raison durable : un second essai avant d'abandonner.
+      .catch(() => new Promise((r) => window.setTimeout(r, 800)).then(() => loadVast(url, 0, report)))
       .then((a) => {
         if (cancelled) return;
         if (!a) return finish();
@@ -73,11 +75,15 @@ export function VastPreroll({
     const v = videoRef.current;
     if (!ad || !v) return;
     armStall();
+    const max = window.setTimeout(finish, MAX_AD_MS); // sans bouton pour passer, une pub ne dépasse jamais cette durée
     v.play().catch(() => {
       v.muted = true;
       v.play().catch(finish);
     });
-    return () => window.clearTimeout(stall.current);
+    return () => {
+      window.clearTimeout(stall.current);
+      window.clearTimeout(max);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ad]);
 
@@ -94,8 +100,6 @@ export function VastPreroll({
       </div>
     );
   }
-
-  const canSkip = left !== null && left <= 0;
 
   return (
     <div className="absolute inset-0 z-30 bg-black">
@@ -114,13 +118,18 @@ export function VastPreroll({
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           armStall();
-          if (ad.skipAfter !== null) setLeft(Math.ceil(ad.skipAfter - v.currentTime));
-          else setLeft(Math.ceil(5 - v.currentTime)); // pas de délai indiqué : passage possible après 5 s
           if (v.duration) {
             const p = v.currentTime / v.duration;
             if (p >= 0.25) fire("firstQuartile");
             if (p >= 0.5) fire("midpoint");
             if (p >= 0.75) fire("thirdQuartile");
+          }
+        }}
+        onLoadedData={(e) => {
+          // Son sans image (format vidéo non pris en charge) : on ne laisse pas un écran noir.
+          if (e.currentTarget.videoWidth === 0) {
+            report("la vidéo de la pub n'a pas d'image lisible sur cet appareil");
+            finish();
           }
         }}
         onEnded={() => {
@@ -141,17 +150,6 @@ export function VastPreroll({
         }}
       />
       <span className="absolute top-2 left-2 rounded bg-black/70 px-2 py-0.5 text-[11px] text-white">Publicité · la suite démarre après</span>
-      <button
-        onClick={() => {
-          if (!canSkip) return;
-          fire("skip");
-          finish();
-        }}
-        className="absolute bottom-3 right-3 rounded-full bg-black/75 border border-white/30 px-4 py-2 text-xs font-semibold text-white disabled:opacity-70"
-        disabled={!canSkip}
-      >
-        {canSkip ? "Passer ›" : left !== null ? `Passer dans ${left} s` : "…"}
-      </button>
     </div>
   );
 }
