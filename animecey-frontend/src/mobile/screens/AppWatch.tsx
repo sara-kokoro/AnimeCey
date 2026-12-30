@@ -23,7 +23,7 @@ import { fetchEpisode, fetchEpisodes, fetchLikeStatus, getStreamUrl, likeEpisode
 import { fetchAnime } from "@/api/animes";
 import { ReportButton } from "@/components/report/ReportButton";
 import { fetchAutoStream, fetchEpisodeServers, fetchSeasonLabels } from "@/api/catalog";
-import { adGate } from "../PlaybackGate";
+import { PrerollGate } from "@/components/player/PrerollGate";
 import { useEntitlements } from "@/lib/entitlements";
 import { canSelect } from "../lib/downloadRules";
 import { cta, Empty } from "../ui";
@@ -33,11 +33,6 @@ export default function Watch() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { plan } = useEntitlements();
-  const [approved, setApproved] = useState<string | null>(null);
-  const [gateBusy, setGateBusy] = useState(false);
-  const approvedKey = String(id);
-  const allowed = plan !== "free" || approved === approvedKey;
-  const unlock = async () => { setGateBusy(true); try { if (await adGate()) setApproved(approvedKey); } finally { setGateBusy(false); } };
 
   const [serverKey, setServerKey] = useState<string | null>(null);
   const [language, setLanguage] = useState<Language | null>(null);
@@ -254,7 +249,8 @@ export default function Watch() {
               <Loader2 className="w-10 h-10 text-primary animate-spin" />
             </div>
           )}
-          {!allowed ? <div className="absolute inset-0 grid place-items-center bg-linear-to-br from-surface to-black p-5 text-center"><div><p className="text-primary text-xs font-black uppercase tracking-[3px]">Magi · Player 3.0</p><h2 className="mt-3 font-display font-black text-[23px]">Ton épisode est prêt.</h2><button disabled={gateBusy} onClick={() => void unlock()} className={`${cta} mt-4`}>{gateBusy ? "Publicité en cours…" : "Regarder la publicité pour continuer"}</button><Link to="/plans" className="mt-3 flex min-h-10 justify-center items-center text-primary font-bold text-sm">Premium dès 600 F : sans cette interruption →</Link></div></div> : playerUrl && isDirectVideo ? (
+          <PrerollGate key={episode.id} enabled={plan === "free" && !!playerUrl}>
+          {playerUrl && isDirectVideo ? (
             <ServCeyPlayer
               key={`${episode.id}-${selectedKey}-${lang}`}
               src={playerUrl}
@@ -283,6 +279,7 @@ export default function Watch() {
               {noSource ? (anime?.playable === false ? "Ce titre n'est pas diffusé sur Magi-Stream." : "Source non disponible pour ce serveur.") : ""}
             </div>
           )}
+          </PrerollGate>
         </div>
 
         <div className="px-4 md:px-0">

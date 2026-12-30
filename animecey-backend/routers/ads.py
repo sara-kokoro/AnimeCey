@@ -81,6 +81,14 @@ async def pick_ad(request: Request, slot: str = Query(..., min_length=1, max_len
     return out
 
 
+@router.get("/ip")
+async def client_ip(request: Request, response: Response):
+    """IP publique du visiteur, demandée par le pré-roll RichAds (macro [DEVICEIP])."""
+    response.headers["Cache-Control"] = "no-store"
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return {"ip": forwarded or (request.client.host if request.client else "")}
+
+
 @router.get("/contact")
 async def contact():
     return CONTACT

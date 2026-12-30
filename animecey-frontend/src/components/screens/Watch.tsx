@@ -15,6 +15,7 @@ import { VignetteAd } from "@/components/ads/VignetteAd";
 import { OnClickAd } from "@/components/ads/OnClickAd";
 import { PushAd } from "@/components/ads/PushAd";
 import { InPagePushAd } from "@/components/ads/InPagePushAd";
+import { PrerollGate } from "@/components/player/PrerollGate";
 import { trackView } from "@/lib/track";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { EpisodeCard } from "@/components/anime/EpisodeCard";
@@ -247,6 +248,7 @@ export default function Watch() {
               <Loader2 className="w-10 h-10 text-primary animate-spin" />
             </div>
           )}
+          <PrerollGate key={episode.id} enabled={!!playerUrl}>
           {playerUrl && isDirectVideo ? (
             <ServCeyPlayer
               key={`${episode.id}-${selectedKey}-${lang}`}
@@ -276,6 +278,7 @@ export default function Watch() {
               {noSource ? (anime?.playable === false ? "Ce titre n'est pas diffusé sur Magi-Stream." : "Source non disponible pour ce serveur.") : ""}
             </div>
           )}
+          </PrerollGate>
         </div>
 
         <div className="px-4 md:px-0">

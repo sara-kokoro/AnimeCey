@@ -11,6 +11,10 @@ const env = import.meta.env;
  * Sans tag, les téléchargements restent bloqués : aucune pub simulée.
  */
 export const RICHADS = {
+  /** Pré-roll vidéo (VAST) avant la lecture. Les macros [DEVICEIP] et [DEVICEUA] sont remplies par lib/richads.ts. */
+  preroll:
+    (env.VITE_RICHADS_PREROLL as string | undefined) ??
+    "https://16793.rtb.adp3.net/pre-roll-rp?pubid=1001326&siteid=414143&ip=[DEVICEIP]&ua=[DEVICEUA]",
   directLink: (env.VITE_RICHADS_DIRECTLINK as string | undefined) ?? "",
   vastTag: (env.VITE_RICHADS_VAST as string | undefined) ?? "",
 };

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { loadVast, ping, type VastAd } from "@/lib/vast";
+import { fillRichAdsMacros } from "@/lib/richads";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const DEFAULT_WAIT_MS = 5000;
+const DEFAULT_WAIT_MS = 7000;
+const STALL_MS = 8000; // la pub n'avance plus : on passe à l'épisode
 
 /**
- * Pub vidéo VAST affichée avant l'épisode (application seulement).
+ * Pub vidéo VAST affichée avant l'épisode (site et application).
  * Si la pub ne charge pas à temps ou échoue, elle disparaît et l'épisode démarre.
  */
 export function VastPreroll({
@@ -32,7 +34,8 @@ export function VastPreroll({
   useEffect(() => {
     let cancelled = false;
     const timeout = window.setTimeout(finish, maxWaitMs);
-    loadVast(url)
+    fillRichAdsMacros(url)
+      .then((u) => loadVast(u))
       .then((a) => {
         if (cancelled) return;
         if (!a) return finish();
@@ -46,6 +49,24 @@ export function VastPreroll({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
+
+  // Son activé si le navigateur l'accepte, sinon muet ; et jamais d'écran noir bloqué.
+  const stall = useRef<number>(0);
+  const armStall = () => {
+    window.clearTimeout(stall.current);
+    stall.current = window.setTimeout(finish, STALL_MS);
+  };
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!ad || !v) return;
+    armStall();
+    v.play().catch(() => {
+      v.muted = true;
+      v.play().catch(finish);
+    });
+    return () => window.clearTimeout(stall.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ad]);
 
   const fire = (ev: string) => {
     if (!ad || fired.current.has(ev)) return;
@@ -68,7 +89,6 @@ export function VastPreroll({
       <video
         ref={videoRef}
         src={ad.mediaUrl}
-        autoPlay
         playsInline
         className="absolute inset-0 w-full h-full object-contain"
         onPlay={() => {
@@ -80,6 +100,7 @@ export function VastPreroll({
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
+          armStall();
           if (ad.skipAfter !== null) setLeft(Math.ceil(ad.skipAfter - v.currentTime));
           else setLeft(Math.ceil(5 - v.currentTime)); // pas de délai indiqué : passage possible après 5 s
           if (v.duration) {
@@ -100,7 +121,9 @@ export function VastPreroll({
         onClick={() => {
           if (!ad.clickUrl) return;
           fire("clickTracking");
-          (window as any).MagiNative?.openExternal?.(ad.clickUrl);
+          const native = (window as any).MagiNative;
+          if (native?.openExternal) native.openExternal(ad.clickUrl);
+          else window.open(ad.clickUrl, "_blank", "noopener,noreferrer");
         }}
       />
       <span className="absolute top-2 left-2 rounded bg-black/70 px-2 py-0.5 text-[11px] text-white">Publicité · la suite démarre après</span>
