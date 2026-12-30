@@ -9,6 +9,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -45,27 +46,47 @@ jobs:
           command -v convert || sudo ln -s "$(command -v magick)" /usr/local/bin/convert
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Clé Firebase (google-services.json, optionnelle)
+      - name: Clé Firebase (Secret GOOGLE_SERVICES_JSON, jamais dans le dépôt)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > "$APP_DIR/google-services.json"
+            echo "Firebase activé (clé lue dans le Secret GOOGLE_SERVICES_JSON)"
+          else
+            echo "::warning::Secret GOOGLE_SERVICES_JSON absent : notifications Firebase désactivées (voir app/FIREBASE.md)"
           fi
-          if [ -f "$APP_DIR/google-services.json" ]; then echo "Firebase activé"; else echo "::warning::google-services.json absent : notifications Firebase désactivées"; fi
 
-      - name: Clé de signature (secrets GitHub)
+      - name: Clé de signature (ta clé actuelle, lue dans les secrets GitHub)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Secrets de signature manquants. Ajoute ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS et ANDROID_KEY_PASSWORD (GitHub, Settings, Secrets and variables, Actions). Voir app/SIGNATURE.md."
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Le secret ANDROID_KEYSTORE_BASE64 (ta clé actuelle, en base64) est introuvable. GitHub : Settings, Secrets and variables, Actions. Voir app/SIGNATURE.md."
             exit 1
           fi
+          # Ancienne clé de debug d'Android : mots de passe « android » et alias « androiddebugkey ».
+          # Ils servent seulement si tu n'as pas créé les trois autres secrets.
+          [ -n "$KEYSTORE_PASSWORD" ] || KEYSTORE_PASSWORD=android
+          [ -n "$KEY_ALIAS" ] || KEY_ALIAS=androiddebugkey
+          [ -n "$KEY_PASSWORD" ] || KEY_PASSWORD="$KEYSTORE_PASSWORD"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/magi-release.jks"
+          # Vérification : c'est bien la signature de l'APK déjà installé (empreinte inscrite dans assetlinks.json)
+          FP=$(keytool -list -v -keystore "$RUNNER_TEMP/magi-release.jks" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256: *//' | tr -d ' ' | tr 'a-f' 'A-F')
+          if [ -z "$FP" ]; then
+            echo "::error::Impossible de lire la clé : mot de passe incorrect ou fichier invalide. Ajoute les secrets ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS et ANDROID_KEY_PASSWORD (voir app/SIGNATURE.md)."
+            exit 1
+          fi
+          WANT=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[0]['target']['sha256_cert_fingerprints'][0].upper())" "$APP_DIR/../public/.well-known/assetlinks.json" 2>/dev/null || true)
+          echo "Empreinte de la clé des secrets : $FP"
+          if [ -n "$WANT" ] && [ "$FP" = "$WANT" ]; then
+            echo "C'est bien l'ancienne signature de l'application : les mises à jour s'installeront par-dessus."
+          elif [ -n "$WANT" ]; then
+            echo "::warning::L'empreinte de la clé ($FP) ne correspond pas à celle de public/.well-known/assetlinks.json ($WANT). Si c'est bien ta clé actuelle, mets à jour assetlinks.json ; sinon les téléphones refuseront la mise à jour."
+          fi
           {
             echo "MAGI_KEYSTORE_FILE=$RUNNER_TEMP/magi-release.jks"
             echo "MAGI_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"

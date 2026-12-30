@@ -16,5 +16,5 @@ Le serveur est choisi au moment de la construction : `VITE_API_URL` (sinon la va
 - `../src/mobile/` : les écrans de l'app. `art/` contient les mascottes (Maki le renard, Bouh le fantôme) et les avatars.
 - `../vite.app.config.ts` : construction (`npm run build:app`), sortie dans `www/`.
 - `native/` : téléchargements en arrière-plan et notifications (Java), copiés par `scripts/prepare-android.py`.
-- `debug.keystore` : clé de signature fixe, à garder pour que les mises à jour s'installent par-dessus l'ancienne version.
+- La clé de signature n'est **pas** dans le dépôt : elle vient des secrets GitHub (voir SIGNATURE.md), c'est ta clé actuelle.
 - Clé de signature, secrets GitHub et icônes à débloquer : voir SIGNATURE.md et src/mobile/img/LISTE-DES-IMAGES.md.

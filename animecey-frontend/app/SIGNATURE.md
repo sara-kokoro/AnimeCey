@@ -1,43 +1,33 @@
-# Clé de signature de l'APK (secrets GitHub)
+# Signature de l'APK : ta clé actuelle (secrets GitHub)
 
 L'APK doit être signé avec **toujours la même clé** : sinon Android refuse d'installer une mise à jour par-dessus l'ancienne version.
-Ton dépôt est public : la clé ne doit **jamais** y être. Elle vit dans les secrets GitHub.
+Ton dépôt est public : la clé ne doit **jamais** y être. Elle vit dans les secrets GitHub, et **tu gardes celle que tu as déjà**.
+Rien à créer, rien à changer.
 
-## 1. Créer la clé (une seule fois, dans Termux)
+## Les secrets lus par la construction
 
-    pkg install openjdk-17
-    keytool -genkeypair -v -keystore magi-release.jks -alias magi -keyalg RSA -keysize 2048 -validity 10000
+GitHub, ton dépôt, Settings, Secrets and variables, Actions :
 
-Choisis un mot de passe solide (le même pour le fichier et pour la clé, c'est plus simple) et note-le.
-**Sauvegarde magi-release.jks hors du dépôt** (cloud privé, clé USB). Si tu le perds, plus aucune mise à jour ne pourra s'installer : tout le monde devrait désinstaller puis réinstaller.
+| Secret | Obligatoire | Contenu |
+|---|---|---|
+| ANDROID_KEYSTORE_BASE64 | oui | ta clé actuelle (le fichier .keystore ou .jks) encodée en base64 |
+| ANDROID_KEYSTORE_PASSWORD | non | son mot de passe (par défaut : `android`, celui de l'ancienne clé de debug) |
+| ANDROID_KEY_ALIAS | non | son alias (par défaut : `androiddebugkey`) |
+| ANDROID_KEY_PASSWORD | non | le mot de passe de la clé (par défaut : le même que le fichier) |
 
-## 2. Mettre le fichier dans un secret
+Si ta clé a un autre mot de passe ou un autre alias, crée les trois derniers secrets avec les bonnes valeurs.
 
-    base64 -w0 magi-release.jks
+## Vérifier que c'est bien la même clé
 
-Copie tout le texte affiché.
+Au début de la construction, le journal affiche l'empreinte de la clé et la compare à celle de `public/.well-known/assetlinks.json` :
+- « C'est bien l'ancienne signature » : tout est bon, les mises à jour s'installent par-dessus.
+- un avertissement « ne correspond pas » : la clé des secrets n'est pas celle de l'APK installé, ou `assetlinks.json` est resté à l'ancienne valeur.
 
-## 3. Créer 4 secrets
+## Si le secret ANDROID_KEYSTORE_BASE64 doit être recréé
 
-GitHub, ton dépôt, Settings, Secrets and variables, Actions, New repository secret :
+Dans Termux, avec ton ancien fichier de clé :
 
-| Nom | Valeur |
-|---|---|
-| ANDROID_KEYSTORE_BASE64 | le texte de l'étape 2 |
-| ANDROID_KEYSTORE_PASSWORD | le mot de passe |
-| ANDROID_KEY_ALIAS | magi |
-| ANDROID_KEY_PASSWORD | le mot de passe de la clé |
+    base64 -w0 debug.keystore
 
-## 4. Nettoyer le dépôt
-
-    git rm --cached app/debug.keystore
-    git commit -m "Retire l'ancienne clé de signature"
-
-(L'ancienne clé reste dans l'historique : considère-la comme publique et ne t'en sers plus.)
-
-## Une fois, pour tout le monde
-
-Les APK déjà installés étaient signés avec l'ancienne clé de debug : ils ne peuvent pas être mis à jour vers l'APK signé avec la nouvelle.
-Il faut **désinstaller l'ancienne MagiStream une fois**, puis installer la nouvelle. Ensuite, les mises à jour passent normalement.
-
-Le workflow affiche l'empreinte (SHA-256) du certificat à chaque construction : elle doit rester identique.
+Copie tout le texte affiché dans le secret ANDROID_KEYSTORE_BASE64.
+Garde le fichier de clé en lieu sûr hors du dépôt : sans lui, plus aucune mise à jour ne peut s'installer.

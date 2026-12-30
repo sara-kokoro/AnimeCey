@@ -35,3 +35,7 @@ dist-ssr
 *.jks
 *.keystore
 app/android/
+
+# Clé Firebase : dans le Secret GitHub GOOGLE_SERVICES_JSON, jamais dans le dépôt public
+google-services.json
+app/google-services.json

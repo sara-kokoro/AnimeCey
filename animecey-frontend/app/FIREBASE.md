@@ -9,7 +9,7 @@ toutes les ~15 min (`MagiNotifyWorker`) : ce système reste actif en secours et 
 3. Télécharge **google-services.json**.
 4. GitHub → Settings → Secrets and variables → Actions → **New repository secret**
    - nom : `GOOGLE_SERVICES_JSON`, valeur : tout le contenu du fichier.
-   (ou mets le fichier dans `app/google-services.json` du dépôt)
+   (le dépôt est public : ne mets jamais ce fichier dedans, il est dans le `.gitignore`)
 5. Console Firebase → ⚙ Paramètres du projet → **Comptes de service** → **Générer une nouvelle clé privée**.
    Ce JSON va sur ton hébergeur (Koyeb/Railway) dans la variable `FIREBASE_CREDENTIALS_JSON`. Ne le mets jamais dans GitHub.
 
