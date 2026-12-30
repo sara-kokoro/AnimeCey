@@ -35,11 +35,14 @@ function parseTime(v: string | null): number | null {
 
 const text = (n: Element) => (n.textContent ?? "").trim();
 
-export async function loadVast(url: string, depth = 0): Promise<VastAd | null> {
+export async function loadVast(url: string, depth = 0, why: (reason: string) => void = () => {}): Promise<VastAd | null> {
   if (depth > 3) return null;
   const doc = new DOMParser().parseFromString(await getText(url), "text/xml");
   const ad = doc.querySelector("Ad");
-  if (!ad) return null;
+  if (!ad) {
+    why("réponse sans publicité (no-fill)");
+    return null;
+  }
 
   const wrapper = ad.querySelector("Wrapper");
   const out: VastAd = { mediaUrl: "", skipAfter: null, impressions: [], events: {}, errors: [] };
@@ -53,7 +56,7 @@ export async function loadVast(url: string, depth = 0): Promise<VastAd | null> {
   if (wrapper) {
     const next = text(ad.querySelector("VASTAdTagURI") ?? doc.createElement("x"));
     if (!next) return null;
-    const inner = await loadVast(next, depth + 1);
+    const inner = await loadVast(next, depth + 1, why);
     if (!inner) return null;
     inner.impressions.push(...out.impressions);
     for (const [k, v] of Object.entries(out.events)) (inner.events[k] ??= []).push(...v);
@@ -69,8 +72,11 @@ export async function loadVast(url: string, depth = 0): Promise<VastAd | null> {
       width: Number(f.getAttribute("width") ?? 0),
       delivery: f.getAttribute("delivery") ?? "progressive",
     }))
-    .filter((f) => f.url && f.type.includes("mp4") && f.delivery !== "streaming");
-  if (files.length === 0) return null;
+    .filter((f) => f.url && f.delivery !== "streaming" && document.createElement("video").canPlayType(f.type) !== "");
+  if (files.length === 0) {
+    why("aucun fichier vidéo lisible dans la pub (VPAID ou format non pris en charge)");
+    return null;
+  }
   // la plus grande définition jusqu'à 1280 px de large (assez pour un téléphone, sans gros fichier)
   files.sort((a, b) => Math.abs(720 - a.width) - Math.abs(720 - b.width));
   out.mediaUrl = files[0].url;

@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { loadVast, ping, type VastAd } from "@/lib/vast";
 import { fillRichAdsMacros } from "@/lib/richads";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const DEFAULT_WAIT_MS = 7000;
 const STALL_MS = 8000; // la pub n'avance plus : on passe à l'épisode
+
+/** Diagnostic : ouvrir le site avec ?addebug=1 affiche pourquoi une pub n'est pas passée. */
+function report(reason: string) {
+  console.warn("[pre-roll]", reason);
+  if (sessionStorage.getItem("addebug")) toast.info(`Pré-roll : ${reason}`, { duration: 15000 });
+}
+if (typeof window !== "undefined" && window.location.href.includes("addebug")) sessionStorage.setItem("addebug", "1");
 
 /**
  * Pub vidéo VAST affichée avant l'épisode (site et application).
@@ -33,16 +41,23 @@ export function VastPreroll({
 
   useEffect(() => {
     let cancelled = false;
-    const timeout = window.setTimeout(finish, maxWaitMs);
+    const timeout = window.setTimeout(() => {
+      report("RichAds n'a pas répondu à temps");
+      finish();
+    }, maxWaitMs);
     fillRichAdsMacros(url)
-      .then((u) => loadVast(u))
+      .then((u) => loadVast(u, 0, report))
       .then((a) => {
         if (cancelled) return;
         if (!a) return finish();
         window.clearTimeout(timeout);
         setAd(a);
       })
-      .catch(() => !cancelled && finish());
+      .catch((e) => {
+        if (cancelled) return;
+        report(`requête échouée (bloqueur de pub, CORS ou erreur HTTP) : ${e instanceof Error ? e.message : e}`);
+        finish();
+      });
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
@@ -115,6 +130,7 @@ export function VastPreroll({
           finish();
         }}
         onError={() => {
+          report("le fichier vidéo de la pub ne se lit pas");
           ping(ad.errors);
           finish();
         }}
