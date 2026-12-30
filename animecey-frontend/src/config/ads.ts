@@ -10,9 +10,9 @@ const env = import.meta.env;
  * La zone doit autoriser ce placement et les demandes consécutives.
  * Sans tag, les téléchargements restent bloqués : aucune pub simulée.
  */
-/** OnClickA : pré-roll vidéo (VAST) avant la lecture et les téléchargements de l'application. Spot 6157901. */
+/** OnClickA : pré-roll vidéo (VAST) avant la lecture et les téléchargements de l'application. Spot 6157907. */
 export const PREROLL = {
-  vast: (env.VITE_PREROLL_VAST as string | undefined) ?? "https://bid.onclckstr.com/vast?spot_id=6157901",
+  vast: (env.VITE_PREROLL_VAST as string | undefined) ?? "https://bid.onclckstr.com/vast?spot_id=6157907",
 };
 
 export const RICHADS = {
