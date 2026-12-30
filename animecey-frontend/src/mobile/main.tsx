@@ -3,7 +3,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { createRoot } from "react-dom/client";
 import { MotionConfig } from "framer-motion";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider, type RouteComponent } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider, type RouteComponent, useRouterState } from "@tanstack/react-router";
 import "./mobile.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +18,7 @@ import { getEntitlements, useEntitlements } from "@/lib/entitlements";
 import { useAuthStore } from "@/stores/auth";
 import { syncNativeDownloads } from "@/stores/downloads";
 import { Intro } from "./Intro";
+import { AdGate, adGate } from "./Gate";
 import { needsWelcome, ProfileGate, Welcome } from "./ProfileGate";
 import { SessionNotice } from "./SessionNotice";
 import { TabBar } from "./TabBar";
@@ -57,7 +58,11 @@ applyTheme(getEntitlements().limits.themes ? useTheme.getState().theme : "sombre
 /** Regarder demande un compte (les fiches, le calendrier et le journal restent ouverts à tous). */
 function WatchGate() {
   const ok = useAuthStore((s) => s.isAuthenticated);
-  if (ok) return <Watch />;
+  const nav = useNavigate();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const [pass, setPass] = useState("");
+  useEffect(() => { if (ok) void adGate().then((y) => (y ? setPass(path) : void nav("/"))); }, [ok, path]); // eslint-disable-line
+  if (ok) return pass === path ? <Watch /> : <div className="min-h-screen bg-background" />;
   return <div className="min-h-screen grid content-center"><Empty eyes="happy" pose="wave" title="Montre ta carte." text="Connecte-toi pour regarder et garder ta progression."><Link to="/auth" className={cta}>Me connecter</Link></Empty></div>;
 }
 
@@ -68,6 +73,7 @@ function Shell() {
   const { asking, reset } = useProfiles();
   const [introOn, setIntroOn] = useState(intro);
   const [welcome, setWelcome] = useState(needsWelcome);
+  const path = useRouterState({ select: (s) => s.location.pathname });
   const done = useCallback(() => setIntroOn(false), []);
   usePlanSync();
   const { limits } = useEntitlements();
@@ -96,8 +102,9 @@ function Shell() {
     <>
       <UpdateNotice />
       <SessionNotice />
-      <Outlet />
-      <TabBar />
+      {authed || /^\/(auth|legal|contact)/.test(path) ? <Outlet /> : <div className="min-h-screen grid content-center"><Empty eyes="happy" pose="wave" title="Connecte-toi d'abord." text="Un compte gratuit suffit pour entrer sur MagiStream."><Link to="/auth" className={cta}>Me connecter ou m'inscrire</Link></Empty></div>}
+      <AdGate />
+      {authed && <TabBar />}
       <DownloadAdModal />
       <CommunityPopup />
       <SurpriseMe />

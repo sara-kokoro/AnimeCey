@@ -130,7 +130,6 @@ export default function AppAccount() {
       <Group title="Ambiance"><Switch on={prefs.intro} onChange={(v) => prefs.set("intro", v)} label="Intro à l'ouverture" hint="Touche l'écran pour la passer." /><Switch on={prefs.pranks} onChange={(v) => prefs.set("pranks", v)} label="Les blagues de Bouh" hint={prefs.pranks ? "Il passe la tête de temps en temps." : "Il boude dans son coin."} /></Group>
       <Group title="Quoi de neuf"><Line label="Notifications" to="/notifications" /><Line label="Calendrier des sorties" to="/calendrier" /><Line label="Demander un titre" to="/catalogue" /><Line label="La communauté" onClick={() => window.dispatchEvent(new Event("magi:open-community"))} /></Group>
       <Group title="Compte et infos">
-        {user && <Line label="E-mail" value={user.email} />}
         {isAdmin && <Line label="Administration" to="/admin" />}
         <Line label="Mentions légales" to="/legal" /><Line label="Nous écrire" to="/contact" /><Line label="Soutenir MagiStream" to="/don" />
         {version > 0 && <Line label="Version" value={String(version)} />}

@@ -14,7 +14,7 @@ const SLOTS = [
 ];
 
 export default function Pub() {
-  const mail = `mailto:${ADVERTISE.email}?subject=${encodeURIComponent("Pub sur Magi-Stream")}&body=${encodeURIComponent(
+  const mail = `https://t.me/zgatez?subject=${encodeURIComponent("Pub sur Magi-Stream")}&body=${encodeURIComponent(
     "Bonjour,\n\nJe souhaite afficher une pub sur Magi-Stream.\n\nMon activité / lien :\nEmplacements souhaités :\nDurée (jours) :\n",
   )}`;
   return (
@@ -81,7 +81,7 @@ export default function Pub() {
               href={mail}
               className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-border bg-background font-bold hover:border-primary/50 transition-colors"
             >
-              <Mail className="w-5 h-5" /> {ADVERTISE.email}
+              <Mail className="w-5 h-5" /> Nous écrire
             </a>
           </div>
         </div>

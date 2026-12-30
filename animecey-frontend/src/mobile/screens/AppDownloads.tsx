@@ -14,6 +14,7 @@ import { useEntitlements } from "@/lib/entitlements";
 import { fmtSize } from "@/lib/fileSize";
 import { deleteVideo, getPlaybackUrl, listVideos, type OfflineVideo } from "@/lib/offlineDb";
 import { useDownloadsStore, type DownloadTask } from "@/stores/downloads";
+import { adGate } from "../Gate";
 import { Navbar } from "../AppBar";
 import { Fox } from "../art/Mascots";
 import { Empty, Img, Switch, cta } from "../ui";
@@ -40,8 +41,9 @@ function Now({ task, waiting, onCancel }: { task: DownloadTask; waiting: number;
       <div className="min-w-0 flex-1">
         <p className="font-display font-black text-[46px] leading-none tracking-[-2px] tabular-nums" role="status">{task.progress}<span className="text-[22px] tracking-normal text-muted-foreground"> %</span></p>
         <h2 className="mt-2 font-extrabold leading-snug line-clamp-2">{task.animeTitle}</h2>
-        <p className="text-[13.5px] text-muted-foreground font-medium">Épisode {task.episodeNumber}{waiting ? `, puis ${plural(waiting, "autre")}` : ""}</p>
+        <p className="text-[13.5px] text-muted-foreground font-medium">{task.seasonLabel} · Épisode {task.episodeNumber}{waiting ? `, puis ${plural(waiting, "autre")}` : ""}</p>
         <button onClick={onCancel} className="mt-1 -ml-2 h-10 px-2 font-bold text-[14px] text-foreground/80">Annuler</button>
+        <Link to="/plans" className="block mt-1 text-[13px] font-bold text-primary">Premium : plus de téléchargements par jour, sans pub →</Link>
       </div>
     </motion.section>
   );
@@ -53,6 +55,7 @@ export default function AppDownloads() {
   const { limits } = useEntitlements();
   const [videos, setVideos] = useState<OfflineVideo[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [tab, setTab] = useState("");
   const [picked, setPicked] = useState<Set<number> | null>(null);
   const [confirm, setConfirm] = useState<number[] | null>(null);
   const [wifi, setWifi] = useState(getWifiOnly);
@@ -71,6 +74,9 @@ export default function AppDownloads() {
     return [...m].map(([id, items]) => ({ id, title: items[0].animeTitle, items: [...items].sort(compareEpisodes), size: items.reduce((n, v) => n + v.size, 0), cover: getCover(id) ?? items[0].thumbnailUrl }));
   }, [videos]);
   const open = groups.find((g) => g.id === openId) ?? null;
+  const seasons = [...new Set(open?.items.map((v) => v.seasonLabel) ?? [])];
+  const current = seasons.includes(tab) ? tab : seasons[0];
+  const shown = open?.items.filter((v) => v.seasonLabel === current) ?? [];
   const active = tasks.find((t) => t.status === "downloading") ?? tasks.find((t) => t.status === "pending");
   const waiting = tasks.filter((t) => t.status === "pending" && t !== active);
   const failed = tasks.filter((t) => t.status === "error");
@@ -78,6 +84,7 @@ export default function AppDownloads() {
 
   const play = async (v: OfflineVideo) => {
     release.current();
+    if (!(await adGate())) return;
     try {
       const r = await getPlaybackUrl(v);
       release.current = r.release;
@@ -86,7 +93,8 @@ export default function AppDownloads() {
     } catch { toast.error("Ce fichier est abîmé. Supprime-le et reprends-le."); }
   };
   const stop = () => { release.current(); release.current = () => undefined; setPlaying(null); };
-  const nextOf = (v: OfflineVideo) => { const l = groups.find((g) => g.id === v.animeId)?.items ?? []; return l[l.findIndex((x) => x.episodeId === v.episodeId) + 1]; };
+  const around = (v: OfflineVideo, step: number) => { const l = groups.find((g) => g.id === v.animeId)?.items ?? []; return l[l.findIndex((x) => x.episodeId === v.episodeId) + step]; };
+  const nextOf = (v: OfflineVideo) => around(v, 1);
   const wipe = async (ids: number[]) => {
     try {
       for (const id of ids) await deleteVideo(id);
@@ -113,7 +121,7 @@ export default function AppDownloads() {
           <AnimatePresence>{active && <Now key="now" task={active} waiting={waiting.length} onCancel={() => removeTask(active.episodeId)} />}</AnimatePresence>
           {failed.map((t) => (
             <motion.div layout key={t.episodeId} className="rounded-[22px] border border-highlight/50 bg-highlight/10 p-4">
-              <p className="font-extrabold leading-snug">{t.animeTitle}, épisode {t.episodeNumber}</p>
+              <p className="font-extrabold leading-snug">{t.animeTitle}, {t.seasonLabel}, épisode {t.episodeNumber}</p>
               <p className="mt-1 text-[13.5px] leading-snug text-foreground/75">{t.error ?? "Le téléchargement s'est arrêté."}</p>
               <div className="mt-3 flex gap-2"><button onClick={() => retryTask(t.episodeId)} className="h-11 px-5 rounded-full bg-primary text-primary-foreground font-extrabold flex items-center gap-2"><RotateCcw className="w-4 h-4" />Reprendre</button><button onClick={() => removeTask(t.episodeId)} className="h-11 px-4 font-bold">Laisser tomber</button></div>
             </motion.div>
@@ -121,7 +129,7 @@ export default function AppDownloads() {
           {waiting.length > 0 && (
             <details className="rounded-[22px] bg-surface border border-border">
               <summary className="px-4 h-14 flex items-center font-extrabold cursor-pointer">{plural(waiting.length, "épisode")} en attente</summary>
-              <ul className="px-4 pb-2 divide-y divide-border">{waiting.map((t) => <li key={t.episodeId} className="flex items-center gap-3 py-2"><span className="flex-1 min-w-0 truncate font-semibold text-[15px]">{t.animeTitle}, ép. {t.episodeNumber}</span><button onClick={() => removeTask(t.episodeId)} aria-label={`Retirer l'épisode ${t.episodeNumber}`} className="w-11 h-11 grid place-items-center"><X className="w-5 h-5" /></button></li>)}</ul>
+              <ul className="px-4 pb-2 divide-y divide-border">{waiting.map((t) => <li key={t.episodeId} className="flex items-center gap-3 py-2"><span className="flex-1 min-w-0 truncate font-semibold text-[15px]">{t.animeTitle}, {t.seasonLabel}, ép. {t.episodeNumber}</span><button onClick={() => removeTask(t.episodeId)} aria-label={`Retirer l'épisode ${t.episodeNumber}`} className="w-11 h-11 grid place-items-center"><X className="w-5 h-5" /></button></li>)}</ul>
             </details>
           )}
         </div>
@@ -161,14 +169,14 @@ export default function AppDownloads() {
                 <div className="flex-1 min-w-0"><DrawerTitle className="font-display font-black text-[25px] leading-tight tracking-[-.6px]">{open.title}</DrawerTitle><DrawerDescription className="mt-1 text-[14px] font-medium">{plural(open.items.length, "épisode")}, {fmtSize(open.size)}</DrawerDescription></div>
                 <button onClick={() => setPicked(picked ? null : new Set())} className="shrink-0 h-11 px-4 rounded-full border border-border font-extrabold text-[14px]">{picked ? "Terminé" : "Choisir"}</button>
               </div>
+              {seasons.length > 1 && <div className="shrink-0 px-5 pb-2 flex gap-2 overflow-x-auto no-scrollbar">{seasons.map((x) => <button key={x} aria-pressed={x === current} onClick={() => setTab(x)} className={`shrink-0 h-11 px-5 rounded-full font-extrabold ${x === current ? "bg-primary text-primary-foreground" : "border border-border"}`}>{x}</button>)}</div>}
               <ul className="overflow-y-auto px-5 pb-6 divide-y divide-border">
-                {open.items.map((v, i) => {
+                {shown.map((v) => {
                   const pos = posOf(v.episodeId);
                   const on = picked?.has(v.episodeId);
                   return (
                     <li key={v.episodeId}>
-                      {(i === 0 || open.items[i - 1].seasonLabel !== v.seasonLabel) && v.seasonLabel && <h3 className="pt-4 pb-1 font-extrabold text-primary">{v.seasonLabel}</h3>}
-                      <button onClick={() => (picked ? tick(v.episodeId) : void play(v))} aria-pressed={picked ? on : undefined} className="w-full flex items-center gap-4 py-3.5 text-left">
+                                            <button onClick={() => (picked ? tick(v.episodeId) : void play(v))} aria-pressed={picked ? on : undefined} className="w-full flex items-center gap-4 py-3.5 text-left">
                         <span className={`shrink-0 w-13 h-13 rounded-full grid place-items-center ${picked ? (on ? "bg-highlight" : "border-2 border-border") : "bg-primary text-primary-foreground"}`}>{picked ? on && <Check /> : <Play className="w-5 h-5 fill-current ml-0.5" />}</span>
                         <span className="flex-1 min-w-0"><span className="block font-extrabold text-[17px]">Épisode {v.episodeNumber}</span><span className="block text-[13.5px] text-muted-foreground font-medium">{pos > 20 ? `Reprendre à ${clock(pos)}` : `${v.language}, ${fmtSize(v.size)}`}</span></span>
                       </button>
@@ -197,10 +205,12 @@ export default function AppDownloads() {
       </Drawer>
 
       {playing && (
-        <div className="fixed inset-0 z-[90] bg-background flex flex-col justify-center" role="dialog" aria-label={playing.v.animeTitle}>
+        <div className="fixed inset-0 z-[90] bg-background flex flex-col overflow-y-auto pt-24 pb-10" role="dialog" aria-label={playing.v.animeTitle}>
           <button onClick={stop} aria-label="Fermer le lecteur" className="absolute left-4 z-10 w-12 h-12 rounded-full bg-surface/90 grid place-items-center" style={{ top: "calc(env(safe-area-inset-top,0px) + 14px)" }}><X /></button>
           <div className="relative w-full aspect-video"><ServCeyPlayer key={playing.v.episodeId} src={playing.url} title={playing.v.animeTitle} subtitle={`${playing.v.seasonLabel}, épisode ${playing.v.episodeNumber}`} storageKey={`offline-${playing.v.episodeId}`} resume={limits.resumeDownloads} resumeRewind={5} hasNext={!!nextOf(playing.v)} onNext={() => { const n = nextOf(playing.v); if (n) void play(n); }} /></div>
           <div className="px-5 pt-5"><h2 className="font-display font-black text-[24px] leading-tight">{playing.v.animeTitle}</h2><p className="mt-1 text-muted-foreground font-medium">Épisode {playing.v.episodeNumber}</p></div>
+          <div className="px-5 mt-4 flex gap-3">{[[-1, "← Précédent"], [1, "Suivant →"]].map(([step, label]) => { const n = around(playing.v, step as number); return <button key={label} disabled={!n} onClick={() => n && void play(n)} className="flex-1 h-13 rounded-2xl border border-border font-extrabold disabled:opacity-30">{label}</button>; })}</div>
+          <ul className="px-5 mt-4 space-y-2">{(groups.find((g) => g.id === playing.v.animeId)?.items ?? []).filter((v) => v.seasonLabel === playing.v.seasonLabel).map((v) => <li key={v.episodeId}><button onClick={() => void play(v)} className={`w-full h-14 px-4 rounded-2xl text-left font-extrabold ${v.episodeId === playing.v.episodeId ? "bg-primary text-primary-foreground" : "bg-surface"}`}>Épisode {v.episodeNumber}</button></li>)}</ul>
         </div>
       )}
     </div>

@@ -2,5 +2,5 @@
 export const ADVERTISE = {
   telegramUrl: "https://t.me/zgatez",
   telegramName: "@zgatez",
-  email: "antiflix9@gmail.com",
+  email: "",
 };

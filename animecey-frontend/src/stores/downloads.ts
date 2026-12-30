@@ -7,6 +7,7 @@
  *   Si la connexion coupe, les morceaux déjà reçus sont gardés : « Réessayer » reprend où ça s'est arrêté.
  * - Application Android : la file est confiée au service natif (arrière-plan, notification, bouton Annuler).
  */
+import { adGate, countDownloads, downloadsLeft, QUOTA_MSG } from "@/mobile/Gate";
 import { create } from "zustand";
 import api from "@/api/axios";
 import { getStreamUrl } from "@/api/episodes";
@@ -69,28 +70,9 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
 
   requestDownloads: async (items) => {
     checkWifi();
-    if (get().adBatch) throw new Error("Une publicité de téléchargement est déjà ouverte.");
-    if (!RICHADS.vastTag.trim() || getEntitlements().hideNetworkAds) return get().enqueue(items); // pas de pub configurée, ou plan Pro / Mage : téléchargement direct
-    // Réserver le lot avant les lectures IndexedDB pour éviter deux demandes simultanées.
-    const id = ++batchSequence;
-    set({ adBatch: { id, items: [] } });
-    const fresh: NewDownloadTask[] = [];
-    const seen = new Set<number>();
-    try {
-      for (const item of items) {
-        if (seen.has(item.episodeId)) continue;
-        seen.add(item.episodeId);
-        if (get().tasks.some((t) => t.episodeId === item.episodeId && t.status !== "error")) continue;
-        if (await hasVideo(item.episodeId)) continue;
-        fresh.push(item);
-      }
-      if (get().adBatch?.id !== id) return 0;
-      set({ adBatch: fresh.length ? { id, items: fresh } : null });
-      return fresh.length;
-    } catch (error) {
-      if (get().adBatch?.id === id) set({ adBatch: null });
-      throw error;
-    }
+    if (!downloadsLeft()) throw new Error(QUOTA_MSG);
+    if (!(await adGate())) return 0;
+    return get().enqueue(items);
   },
   cancelAds: () => set({ adBatch: null }),
   completeAds: async (batchId) => {
@@ -110,6 +92,9 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
     }
     // Téléchargement dans l'ordre des épisodes (saison 1 épisode 1, puis 2, 3...), quel que soit l'ordre des clics
     fresh.sort(compareEpisodes);
+    if (fresh.length && !downloadsLeft()) throw new Error(QUOTA_MSG);
+    fresh.splice(downloadsLeft());
+    countDownloads(fresh.length);
     if (fresh.length > 0) {
       // vignette paysage de chaque animé, récupérée en arrière-plan (une seule fois par animé)
       [...new Set(fresh.map((t) => t.animeId))].forEach((id) => void ensureCover(id));

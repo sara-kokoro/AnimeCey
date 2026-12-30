@@ -19,7 +19,7 @@ export default function Legal() {
           <h2 className="font-display font-bold text-lg text-foreground">Éditeur du site</h2>
           <p>
             Magi-Stream (magi-stream.online) est édité par Magi. Contact : Telegram {ADVERTISE.telegramName} ou{" "}
-            <a className="text-primary underline" href={`mailto:${ADVERTISE.email}`}>{ADVERTISE.email}</a>.
+            <a className="text-primary underline" href={ADVERTISE.telegramUrl}>{ADVERTISE.telegramName}</a>.
           </p>
         </section>
 

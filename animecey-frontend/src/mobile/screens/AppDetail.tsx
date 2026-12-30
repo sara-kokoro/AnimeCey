@@ -12,6 +12,8 @@ import { AdSlot } from "@/components/ads/AdSlot";
 import { AnimeCredits } from "@/components/anime/AnimeCredits";
 import { OfflineDownloadButton } from "@/components/player/OfflineDownloadButton";
 import { ReportButton } from "@/components/report/ReportButton";
+import { sendReport } from "@/api/reports";
+import { useEntitlements } from "@/lib/entitlements";
 import { useAuthStore } from "@/stores/auth";
 import { useDownloadsStore } from "@/stores/downloads";
 import type { Language } from "@/types";
@@ -40,6 +42,8 @@ export default function AppDetail() {
 
   const [lang, setLang] = useState<Language | null>(null);
   const [season, setSeason] = useState(1);
+  const [sel, setSel] = useState<number[] | null>(null);
+  const { plan } = useEntitlements();
   const [more, setMore] = useState(false);
   const [trailer, setTrailer] = useState(false);
   const [badLogo, setBadLogo] = useState(false);
@@ -68,7 +72,7 @@ export default function AppDetail() {
   const sizes = useQuery({ queryKey: ["episode-sizes", id, L, season, mine.length], queryFn: () => fetchEpisodeSizes(mine.map((e) => e.id)), enabled: mine.length > 0, staleTime: 3600_000 });
 
   if (isLoading) return <div className="min-h-screen bg-background"><Navbar /><div className="h-[66vh] shimmer" /></div>;
-  if (isError || !a) return <div className="min-h-screen bg-background pt-28"><Navbar /><Empty who="ghost" eyes="sad" title="Cette fiche joue à cache-cache." text="Le réseau n'a pas répondu à temps."><button className={cta} onClick={() => void refetch()}>Réessayer</button></Empty></div>;
+  if (isError || !a) return <div className="min-h-screen bg-background pt-28"><Navbar /><Empty who="ghost" eyes="sad" title={navigator.onLine ? "Cette fiche joue à cache-cache." : "Oups, pas de connexion internet."} text="Reconnecte-toi, ou regarde tes téléchargements."><button className={cta} onClick={() => void refetch()}>Réessayer</button><Link to="/telechargements" className="mt-3 h-12 grid place-items-center font-extrabold">Mes téléchargements</Link></Empty></div>;
 
   const has = (q?: Ref[]) => !!q?.some((r) => r.anime.id === id);
   const toggle = async (key: "favorites" | "watchlist-app", on: boolean, add: () => Promise<unknown>, del: () => Promise<unknown>, said: string) => {
@@ -83,8 +87,9 @@ export default function AppDetail() {
   const seasonLabel = labels.data?.find((s) => s.number === season)?.label ?? `Saison ${season}`;
   const downloadAll = async () => {
     try {
-      const n = await enqueue(mine.map((e) => ({ episodeId: e.id, animeId: id, animeTitle: a.title, episodeNumber: e.episode_number, seasonLabel, language: e.language, thumbnailUrl: e.thumbnail_url })));
-      if (!n) toast.info("Tu les as déjà tous.");
+      const n = await enqueue(mine.filter((e) => sel?.includes(e.id)).map((e) => ({ episodeId: e.id, animeId: id, animeTitle: a.title, episodeNumber: e.episode_number, seasonLabel, language: e.language, thumbnailUrl: e.thumbnail_url })));
+      setSel(null);
+      if (n) toast.success(`${n} en téléchargement.`);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Téléchargement impossible."); }
   };
   const round = "flex-1 h-[72px] rounded-[22px] bg-surface border border-border flex flex-col items-center justify-center gap-1.5 text-[12.5px] font-bold active:scale-95 transition-transform";
@@ -122,18 +127,27 @@ export default function AppDetail() {
 
       {playable && a.type !== "film" && (
         <section className="mt-10 px-5">
-          <div className="flex items-end justify-between gap-3"><h2 className="font-display font-black text-[25px] tracking-[-.6px]">Les épisodes</h2>{mine.length > 1 && <button onClick={() => void downloadAll()} className="h-11 px-4 rounded-full bg-primary/12 text-primary font-extrabold text-[14px] flex items-center gap-2"><CloudDownload className="w-5 h-5" />Tout prendre</button>}</div>
+          <div className="flex items-end justify-between gap-3"><h2 className="font-display font-black text-[25px] tracking-[-.6px]">Les épisodes</h2>{mine.length > 0 && <button disabled={sel !== null && !sel.length} onClick={() => (sel ? void downloadAll() : setSel([]))} className="shrink-0 min-h-11 px-4 rounded-full bg-primary text-primary-foreground font-extrabold text-[13px] flex items-center gap-2 disabled:opacity-40"><CloudDownload className="w-5 h-5" />{sel ? `Télécharger (${sel.length})` : "Télécharger la sélection"}</button>}</div>
           <div className="mt-4 -mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar">
-            {(labels.data?.length ?? 0) > 1 && labels.data!.map((s) => <button key={s.number} aria-pressed={season === s.number} onClick={() => setSeason(s.number)} className={`shrink-0 h-11 px-5 rounded-full font-extrabold text-[14px] ${season === s.number ? "bg-foreground text-background" : "border border-border"}`}>{s.label}</button>)}
-            {a.languages_available.length > 1 && a.languages_available.map((l) => <button key={l} aria-pressed={L === l} onClick={() => setLang(l)} className={`shrink-0 h-11 px-5 rounded-full font-extrabold text-[14px] ${L === l ? "bg-primary text-primary-foreground" : "border border-border"}`}>{l}</button>)}
+            {(labels.data?.length ?? 0) > 1 && labels.data!.map((s) => <button key={s.number} aria-pressed={season === s.number} onClick={() => { setSeason(s.number); setSel(null); }} className={`shrink-0 h-11 px-5 rounded-full font-extrabold text-[14px] ${season === s.number ? "bg-foreground text-background" : "border border-border"}`}>{s.label}</button>)}
+            {a.languages_available.length > 1 && a.languages_available.map((l) => <button key={l} aria-pressed={L === l} onClick={() => { setLang(l); setSel(null); }} className={`shrink-0 h-11 px-5 rounded-full font-extrabold text-[14px] ${L === l ? "bg-primary text-primary-foreground" : "border border-border"}`}>{l}</button>)}
           </div>
           <ul className="mt-5 space-y-6">{episodes.map((e) => (
             <li key={e.id}>
+              {sel && e.servcey1_available && <button aria-pressed={sel.includes(e.id)} onClick={() => { if (sel.includes(e.id)) return setSel(sel.filter((x) => x !== e.id)); if (plan === "free" && sel.length >= 5) return void toast.error("5 à la fois en gratuit. Pro et Mage : sélection illimitée."); setSel([...sel, e.id]); }} className={`mb-2 w-full h-12 rounded-2xl border-2 border-primary font-extrabold ${sel.includes(e.id) ? "bg-primary text-primary-foreground" : ""}`}>{sel.includes(e.id) ? "✓ Sélectionné" : `Sélectionner l'épisode ${e.episode_number}`}</button>}
               <Link to={`/watch/${e.id}`} className="block relative aspect-video rounded-[22px] overflow-hidden bg-surface active:scale-[.98] transition-transform"><Img src={e.thumbnail_url || art(a)} className="w-full h-full object-cover" /><span className="absolute inset-0 grid place-items-center bg-background/20"><span className="w-16 h-16 rounded-full bg-primary text-primary-foreground grid place-items-center"><Play className="w-7 h-7 fill-current ml-1" /></span></span></Link>
               <div className="mt-3 flex items-center gap-3"><div className="flex-1 min-w-0"><h3 className="font-display font-extrabold text-[18px] leading-snug">{e.title ? `${e.episode_number}. ${e.title}` : `Épisode ${e.episode_number}`}</h3>{e.duration ? <p className="text-[13.5px] text-muted-foreground font-medium">{Math.max(1, Math.round(e.duration / 60))} min</p> : null}</div>
                 <OfflineDownloadButton episode={e} animeTitle={a.title} seasonLabel={seasonLabel} size={sizes.data?.[e.id] ?? null} /></div>
             </li>))}</ul>
-          {!eps.isLoading && !episodes.length && <p className="mt-6 text-muted-foreground">{preparing ? "Les épisodes se préparent, ils arrivent dans un instant." : "Rien ici pour l'instant. Essaie une autre saison ou une autre langue."}</p>}
+          {(eps.isLoading || preparing) && !episodes.length ? (
+            <div className="mt-5 rounded-[24px] bg-surface border-2 border-primary p-5 flex items-center gap-4" role="status"><Loader2 className="w-8 h-8 shrink-0 animate-spin text-primary" /><p className="font-extrabold text-[17px]">Un instant, les épisodes de la {seasonLabel.toLowerCase()} chargent…</p></div>
+          ) : !episodes.length && (
+            <div className="mt-5 rounded-[24px] bg-primary/15 border-2 border-primary p-5">
+              <h3 className="font-display font-black text-[23px] leading-tight">{seasonLabel} pas encore disponible</h3>
+              <p className="mt-2 text-[15px]">Elle n'est pas encore sur MagiStream, ou elle n'est pas encore sortie.</p>
+              <button className={`${cta} mt-4`} onClick={() => sendReport({ kind: "missing_episode", anime_id: id, message: `Demande : ${a.title}, ${seasonLabel} (${L})` }).then(() => toast.success("Demande envoyée."), () => toast.error("Envoi impossible, réessaie."))}>Demander quand même</button>
+            </div>
+          )}
         </section>
       )}
       {playable && a.type === "film" && mine[0] && <div className="px-5 mt-6"><OfflineDownloadButton episode={mine[0]} animeTitle={a.title} seasonLabel="Film" size={sizes.data?.[mine[0].id] ?? null} /></div>}

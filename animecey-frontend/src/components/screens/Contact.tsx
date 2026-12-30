@@ -34,16 +34,6 @@ export default function Contact() {
               <span className="text-sm text-muted-foreground">{ADVERTISE.telegramName}</span>
             </span>
           </a>
-          <a
-            href={`mailto:${ADVERTISE.email}`}
-            className="flex items-center gap-3 rounded-2xl bg-surface border border-border-subtle p-4 hover:border-primary/50 transition-colors"
-          >
-            <Mail className="w-5 h-5 text-primary shrink-0" />
-            <span>
-              <span className="block font-display font-bold text-sm">E-mail</span>
-              <span className="text-sm text-muted-foreground">{ADVERTISE.email}</span>
-            </span>
-          </a>
         </div>
       </main>
       <Footer />

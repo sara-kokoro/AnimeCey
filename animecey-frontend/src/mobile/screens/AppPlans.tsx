@@ -9,32 +9,16 @@ import { useNavigate } from "@/lib/router";
 import { useAuthStore } from "@/stores/auth";
 import { Navbar } from "../AppBar";
 import { NightScene } from "../art/NightScene";
-import { Fox, Ghost, Pair } from "../art/Mascots";
+import fond from "../img/paywall/fond.jpg";
 import { artUrl } from "../art/img";
 import { DISCOUNT, PERIODS, PLAN_CARDS, money, openExternal, perMonth, priceFor, type PaidPlan } from "../lib/plans";
 import { cta } from "../ui";
 
-/** Affiches de fond : src/mobile/img/paywall/affiche-01.png à affiche-08.png (2:3). Sans elles, les mascottes devant la nuit. */
 function Hero() {
-  const posters = Array.from({ length: 8 }, (_, i) => artUrl(`paywall/affiche-${String(i + 1).padStart(2, "0")}`)).filter((u): u is string => !!u);
   return (
     <header className="relative h-[330px] overflow-hidden">
-      {posters.length > 0 ? (
-        <div className="absolute -inset-x-10 -top-6 grid grid-cols-4 gap-2.5 opacity-80" style={{ transform: "rotate(-7deg) scale(1.1)" }}>
-          {posters.map((u, i) => <img key={u} src={u} alt="" draggable={false} className={`w-full aspect-[2/3] rounded-xl object-cover ${i % 2 ? "mt-8" : ""}`} />)}
-        </div>
-      ) : (
-        <>
-          <NightScene className="absolute inset-0 w-full h-full" />
-          <div className="absolute inset-x-0 bottom-24 flex items-end justify-center">
-            <Pair name="canape" size={300}>
-              <Fox size={150} pose="wave" eyes="happy" />
-              <Ghost size={120} className="-ml-4" />
-            </Pair>
-          </div>
-        </>
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-background via-background/55 to-background/10" />
+      <img src={fond} alt="" className="absolute inset-0 w-full h-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-background/10" />
     </header>
   );
 }
