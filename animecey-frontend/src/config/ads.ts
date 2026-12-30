@@ -12,7 +12,7 @@ const env = import.meta.env;
  */
 /** OnClickA : pré-roll vidéo (VAST) avant la lecture et les téléchargements de l'application. Spot 6157907. */
 export const PREROLL = {
-  vast: (env.VITE_PREROLL_VAST as string | undefined) ?? "https://bid.onclckstr.com/vast?spot_id=6157907",
+  vast: (env.VITE_PREROLL_VAST as string | undefined) ?? "",
 };
 
 export const RICHADS = {
