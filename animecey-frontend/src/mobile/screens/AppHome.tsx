@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
-import { CalendarDays, Shuffle } from "lucide-react";
+import { CalendarDays, Shuffle, Star, Sparkles } from "lucide-react";
 import { Link } from "@/lib/router";
 import { fetchFeatured, fetchAnimes, fetchLatest, fetchLiveHome, fetchTopRated, fetchTopWeek, fetchTrending } from "@/api/animes";
 import { fetchCalendar } from "@/api/calendar";
@@ -12,6 +12,7 @@ import { mediaUrl } from "@/api/blog";
 import { useAuthStore } from "@/stores/auth";
 import type { Anime } from "@/types";
 import { Navbar } from "../AppBar";
+import { CoverflowCarousel } from "@/components/home/CoverflowCarousel";
 import { Prank } from "../Prank";
 import { useBlogPack } from "../lib/blogPack";
 import { useProfiles } from "../lib/profiles";
@@ -127,8 +128,8 @@ export default function AppHome() {
       {trending.isLoading ? <RowSkeleton /> : !!trending.data?.length && <Row title="Tout le monde en parle" to="/catalogue?sort=score">{trending.data.slice(0, 12).map((a) => <WideCard key={a.id} anime={a} />)}</Row>}
       {!!liveMix.length && <Row title="Films et séries, les vrais acteurs" to="/catalogue?category=live">{liveMix.slice(0, 14).map((a) => <PosterCard key={a.id} anime={a} />)}</Row>}
       {!!top.data?.length && <Row title="Le top 10 de la semaine">{top.data.slice(0, 10).map((a, i) => <WideCard key={a.id} anime={a} rank={i + 1} />)}</Row>}
-      {!!latest.data?.length && <Row title={hour >= 21 || hour < 5 ? "Fraîchement arrivés cette nuit" : "Fraîchement arrivés"} to="/catalogue?sort=recent">{latest.data.slice(0, 14).map((a) => <PosterCard key={a.id} anime={a} />)}</Row>}
-      <Posters title="Les mieux notés" items={rated.data} to="/catalogue?sort=score" />
+      {!!latest.data?.length && <Row title={hour >= 21 || hour < 5 ? "Fraîchement arrivés cette nuit" : "Fraîchement arrivés"} to="/catalogue?sort=recent">{latest.data.slice(0, 14).map((a) => <WideCard key={a.id} anime={a} note={`Nouveau · ${a.year} · ★ ${a.score}`} />)}</Row>}
+      {!!rated.data?.length && <section className="mt-10 overflow-hidden"><div className="px-5 mb-5 flex items-center gap-3"><span className="w-1 h-7 rounded-full bg-primary" /><Star className="w-6 h-6 text-primary" /><h2 className="font-display font-black text-[25px]">Les mieux notés</h2></div><div className="px-3"><CoverflowCarousel tabs={[{ key: "rated", label: "Mieux notés", items: rated.data }, { key: "trending", label: "Tendances", items: trending.data }, { key: "week", label: "Top semaine", items: top.data }, { key: "latest", label: "Derniers ajouts", items: latest.data }]} /></div></section>}
       <Posters title="Films japanime" items={filmsJp.data?.items} to="/films-japanime" />
       {!!live.data?.top_week.length && <Row title="Top 10 films et séries">{live.data.top_week.slice(0, 10).map((a, i) => <WideCard key={a.id} anime={a} rank={i + 1} />)}</Row>}
       <Posters title="Nouveautés du moment" items={live.data?.new_releases} to="/catalogue?category=live" />
@@ -136,7 +137,7 @@ export default function AppHome() {
       <Posters title="Films à voir" items={live.data?.films} to="/films?category=live" />
       <Posters title="Séries à regarder" items={live.data?.series} to="/series?category=live" />
       {live.data?.genres.map((g) => <Posters key={g.genre} title={g.genre} items={g.items} to={`/genre/${encodeURIComponent(g.genre)}?category=live`} />)}
-      <Posters title="Derniers films et séries ajoutés" items={live.data?.latest} to="/catalogue?category=live" />
+      {!!live.data?.latest.length && <Row title="Derniers films et séries ajoutés" to="/catalogue?category=live">{live.data.latest.slice(0, 14).map((a) => <WideCard key={a.id} anime={a} />)}</Row>}
       {!!blog.data?.items.length && <Row title="Dans le journal" to="/blog">{blog.data.items.slice(0, 6).map((p) => (
         <Link key={p.id} to={`/blog/${p.slug}`} className="shrink-0 snap-start w-[78vw] max-w-[330px]">
           <Img src={p.cover_url ? mediaUrl(p.cover_url) : null} className="w-full aspect-video rounded-[22px] object-cover" />

@@ -16,6 +16,7 @@ import { sendReport } from "@/api/reports";
 import { useEntitlements } from "@/lib/entitlements";
 import { useAuthStore } from "@/stores/auth";
 import { useDownloadsStore } from "@/stores/downloads";
+import { canSelect } from "../lib/downloadRules";
 import type { Language } from "@/types";
 import { Navbar } from "../AppBar";
 import { Fox } from "../art/Mascots";
@@ -48,6 +49,7 @@ export default function AppDetail() {
   const [trailer, setTrailer] = useState(false);
   const [badLogo, setBadLogo] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const [checkingSeason, setCheckingSeason] = useState(false);
   useEffect(() => { setLang(null); setSeason(1); setMore(false); setBadLogo(false); setPreparing(false); window.scrollTo(0, 0); }, [id]);
   // Comme sur le site : un titre est lisible sauf si le serveur dit explicitement le contraire.
   const playable = !!a;
@@ -63,10 +65,13 @@ export default function AppDetail() {
       return;
     }
     let stale = false;
+    setCheckingSeason(true);
+    const timer = window.setTimeout(() => { if (!stale) { setCheckingSeason(false); setPreparing(false); } }, 30_000);
     ensureSeason(id, L, season)
       .then((x) => { if (!stale) setPreparing(x.preparing); })
-      .catch(() => { if (!stale) setPreparing(false); });
-    return () => { stale = true; };
+      .catch(() => { if (!stale) setPreparing(false); })
+      .finally(() => { if (!stale) setCheckingSeason(false); });
+    return () => { stale = true; window.clearTimeout(timer); };
   }, [id, L, season, playable, eps.isLoading, episodes.length, labels.data?.length]);
   const mine = episodes.filter((e) => e.servcey1_available);
   const sizes = useQuery({ queryKey: ["episode-sizes", id, L, season, mine.length], queryFn: () => fetchEpisodeSizes(mine.map((e) => e.id)), enabled: mine.length > 0, staleTime: 3600_000 });
@@ -127,19 +132,19 @@ export default function AppDetail() {
 
       {playable && a.type !== "film" && (
         <section className="mt-10 px-5">
-          <div className="flex items-end justify-between gap-3"><h2 className="font-display font-black text-[25px] tracking-[-.6px]">Les épisodes</h2>{mine.length > 0 && <button disabled={sel !== null && !sel.length} onClick={() => (sel ? void downloadAll() : setSel([]))} className="shrink-0 min-h-11 px-4 rounded-full bg-primary text-primary-foreground font-extrabold text-[13px] flex items-center gap-2 disabled:opacity-40"><CloudDownload className="w-5 h-5" />{sel ? `Télécharger (${sel.length})` : "Télécharger la sélection"}</button>}</div>
+          <div className="flex items-end justify-between gap-3"><h2 className="font-display font-black text-[25px] tracking-[-.6px]">Les épisodes</h2>{mine.length > 0 && <button disabled={sel !== null && !sel.length} onClick={() => (sel ? void downloadAll() : setSel([]))} className="shrink-0 min-h-11 px-4 rounded-full bg-primary text-primary-foreground font-extrabold text-[13px] flex items-center gap-2 disabled:opacity-40"><CloudDownload className="w-5 h-5" />{sel ? `Télécharger la sélection (${sel.length})` : "Sélectionner"}</button>}</div>
           <div className="mt-4 -mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar">
-            {(labels.data?.length ?? 0) > 1 && labels.data!.map((s) => <button key={s.number} aria-pressed={season === s.number} onClick={() => { setSeason(s.number); setSel(null); }} className={`shrink-0 h-11 px-5 rounded-full font-extrabold text-[14px] ${season === s.number ? "bg-foreground text-background" : "border border-border"}`}>{s.label}</button>)}
+            {(labels.data?.length ?? 0) > 1 && labels.data!.map((s) => <button key={s.number} aria-pressed={season === s.number} onClick={() => { setSeason(s.number); setSel(null); setPreparing(false); }} className={`shrink-0 h-11 px-5 rounded-full font-extrabold text-[14px] ${season === s.number ? "bg-foreground text-background" : "border border-border"}`}>{s.label}</button>)}
             {a.languages_available.length > 1 && a.languages_available.map((l) => <button key={l} aria-pressed={L === l} onClick={() => { setLang(l); setSel(null); }} className={`shrink-0 h-11 px-5 rounded-full font-extrabold text-[14px] ${L === l ? "bg-primary text-primary-foreground" : "border border-border"}`}>{l}</button>)}
           </div>
           <ul className="mt-5 space-y-6">{episodes.map((e) => (
             <li key={e.id}>
-              {sel && e.servcey1_available && <button aria-pressed={sel.includes(e.id)} onClick={() => { if (sel.includes(e.id)) return setSel(sel.filter((x) => x !== e.id)); if (plan === "free" && sel.length >= 5) return void toast.error("5 à la fois en gratuit. Pro et Mage : sélection illimitée."); setSel([...sel, e.id]); }} className={`mb-2 w-full h-12 rounded-2xl border-2 border-primary font-extrabold ${sel.includes(e.id) ? "bg-primary text-primary-foreground" : ""}`}>{sel.includes(e.id) ? "✓ Sélectionné" : `Sélectionner l'épisode ${e.episode_number}`}</button>}
+              {sel && e.servcey1_available && <button aria-pressed={sel.includes(e.id)} onClick={() => { if (sel.includes(e.id)) return setSel(sel.filter((x) => x !== e.id)); if (!canSelect(plan, sel.length)) { toast.info("5 à la fois en gratuit. Pro et Mage : sélection illimitée."); nav("/plans"); return; } setSel([...sel, e.id]); }} className={`mb-2 w-full h-12 rounded-2xl border-2 border-primary font-extrabold ${sel.includes(e.id) ? "bg-primary text-primary-foreground" : ""}`}>{sel.includes(e.id) ? "✓ Sélectionné" : `Sélectionner l'épisode ${e.episode_number}`}</button>}
               <Link to={`/watch/${e.id}`} className="block relative aspect-video rounded-[22px] overflow-hidden bg-surface active:scale-[.98] transition-transform"><Img src={e.thumbnail_url || art(a)} className="w-full h-full object-cover" /><span className="absolute inset-0 grid place-items-center bg-background/20"><span className="w-16 h-16 rounded-full bg-primary text-primary-foreground grid place-items-center"><Play className="w-7 h-7 fill-current ml-1" /></span></span></Link>
               <div className="mt-3 flex items-center gap-3"><div className="flex-1 min-w-0"><h3 className="font-display font-extrabold text-[18px] leading-snug">{e.title ? `${e.episode_number}. ${e.title}` : `Épisode ${e.episode_number}`}</h3>{e.duration ? <p className="text-[13.5px] text-muted-foreground font-medium">{Math.max(1, Math.round(e.duration / 60))} min</p> : null}</div>
                 <OfflineDownloadButton episode={e} animeTitle={a.title} seasonLabel={seasonLabel} size={sizes.data?.[e.id] ?? null} /></div>
             </li>))}</ul>
-          {(eps.isLoading || preparing) && !episodes.length ? (
+          {(eps.isLoading || eps.isFetching || checkingSeason || preparing) && !episodes.length ? (
             <div className="mt-5 rounded-[24px] bg-surface border-2 border-primary p-5 flex items-center gap-4" role="status"><Loader2 className="w-8 h-8 shrink-0 animate-spin text-primary" /><p className="font-extrabold text-[17px]">Un instant, les épisodes de la {seasonLabel.toLowerCase()} chargent…</p></div>
           ) : !episodes.length && (
             <div className="mt-5 rounded-[24px] bg-primary/15 border-2 border-primary p-5">

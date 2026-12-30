@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Sparkles, Star, Play, Clock3 } from "lucide-react";
 import { Link } from "@/lib/router";
 import type { Anime } from "@/types";
 import { art, kindOf } from "./lib/api";
@@ -17,7 +17,7 @@ export function Row({ title, to, children }: { title: string; to?: string; child
   return (
     <section className="mt-10">
       <div className="px-5 flex items-end justify-between gap-3">
-        <h2 className="font-display font-black text-[25px] leading-tight tracking-[-.6px]">{title}</h2>
+        <h2 className="min-w-0 flex items-center gap-2.5 font-display font-black text-[25px] leading-tight tracking-[-.6px]"><span className="w-1 h-7 rounded-full bg-primary shrink-0" /><Sparkles className="shrink-0 w-5 h-5 text-primary" />{title}</h2>
         {to && <Link to={to} aria-label={`Tout voir : ${title}`} className="w-10 h-10 -mr-2 grid place-items-center text-primary"><ChevronRight className="w-7 h-7" /></Link>}
       </div>
       <div className="mt-4 px-5 flex gap-4 overflow-x-auto no-scrollbar snap-x scroll-px-5 pb-1">{children}</div>
@@ -32,6 +32,8 @@ export function WideCard({ anime, rank, progress, to, note }: { anime: Anime; ra
       <div className="relative aspect-video rounded-[22px] overflow-hidden bg-surface">
         <Img src={art(anime)} alt="" className="absolute inset-0 w-full h-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/15 to-transparent" />
+        {note?.startsWith("Nouveau") && <span className="absolute top-3 left-3 rounded-full bg-primary text-primary-foreground px-3 py-1 text-[10px] font-black uppercase">Nouveau</span>}
+        {rank === undefined && progress === undefined && <span className="absolute right-3 bottom-3 w-10 h-10 rounded-full bg-primary text-primary-foreground grid place-items-center"><Play className="w-4 h-4 fill-current" /></span>}
         {rank !== undefined && <span className="absolute -bottom-3 left-3 font-display font-black text-[92px] leading-none text-foreground [text-shadow:0_4px_24px_rgba(0,0,0,.7)]">{rank}</span>}
         {progress !== undefined && <span className="absolute bottom-0 inset-x-0 h-1.5 bg-foreground/25"><span className="block h-full bg-primary" style={{ width: `${progress}%` }} /></span>}
       </div>

@@ -2,17 +2,21 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronLeft, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { getEntitlements } from "@/lib/entitlements";
+import { useNavigate } from "@/lib/router";
 import { getApiError } from "@/api/axios";
 import { AVATAR_GROUPS, ProfileAvatar } from "./art/avatars";
 import { useProfiles, type Profile } from "./lib/profiles";
 
 export function ProfileEditor({ profile, onClose }: { profile: Profile | null; onClose: () => void }) {
+  const navigate = useNavigate();
   const { create, update, remove, list } = useProfiles();
   const [name, setName] = useState(profile?.name ?? "");
   const [avatar, setAvatar] = useState(profile?.avatar ?? "fantome");
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const run = async (f: () => Promise<unknown>, ok: string) => {
+    if (!profile && (getEntitlements().plan === "free" || list.length >= getEntitlements().limits.profiles)) { navigate("/plans"); return; }
     setBusy(true);
     try {
       await f();

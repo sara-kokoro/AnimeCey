@@ -10,7 +10,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppAds } from "@/components/ads/AppAds";
 import { DownloadAdModal } from "@/components/ads/DownloadAdModal";
 import { CommunityPopup } from "@/components/CommunityPopup";
-import { SurpriseMe } from "@/components/discovery/SurpriseMe";
+import { SurpriseMe } from "./discovery/SurpriseMe";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { initNativeBridge } from "@/lib/nativeBridge";
 import { trackPing } from "@/lib/track";
@@ -18,7 +18,7 @@ import { getEntitlements, useEntitlements } from "@/lib/entitlements";
 import { useAuthStore } from "@/stores/auth";
 import { syncNativeDownloads } from "@/stores/downloads";
 import { Intro } from "./Intro";
-import { AdGate, adGate } from "./Gate";
+import { AdGate } from "./PlaybackGate";
 import { needsWelcome, ProfileGate, Welcome } from "./ProfileGate";
 import { SessionNotice } from "./SessionNotice";
 import { TabBar } from "./TabBar";
@@ -39,7 +39,7 @@ import AppCode from "./screens/AppCode";
 import Catalogue from "@/components/screens/Catalogue";
 import Genres from "@/components/screens/Genres";
 import Search from "@/components/screens/Search";
-import Watch from "@/components/screens/Watch";
+import Watch from "./screens/AppWatch";
 import Auth from "@/components/screens/Auth";
 import Notifications from "@/components/screens/Notifications";
 import Legal from "@/components/screens/Legal";
@@ -55,16 +55,8 @@ installSession();
 // thème choisi (Mage) appliqué avant le premier affichage, pour éviter un flash sombre
 applyTheme(getEntitlements().limits.themes ? useTheme.getState().theme : "sombre");
 
-/** Regarder demande un compte (les fiches, le calendrier et le journal restent ouverts à tous). */
-function WatchGate() {
-  const ok = useAuthStore((s) => s.isAuthenticated);
-  const nav = useNavigate();
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const [pass, setPass] = useState("");
-  useEffect(() => { if (ok) void adGate().then((y) => (y ? setPass(path) : void nav("/"))); }, [ok, path]); // eslint-disable-line
-  if (ok) return pass === path ? <Watch /> : <div className="min-h-screen bg-background" />;
-  return <div className="min-h-screen grid content-center"><Empty eyes="happy" pose="wave" title="Montre ta carte." text="Connecte-toi pour regarder et garder ta progression."><Link to="/auth" className={cta}>Me connecter</Link></Empty></div>;
-}
+/** L'accès est contrôlé par Shell ; la publicité se déclenche dans le lecteur. */
+function WatchGate() { return <Watch />; }
 
 function Shell() {
   const navigate = useNavigate();
@@ -106,11 +98,10 @@ function Shell() {
       <AdGate />
       {authed && <TabBar />}
       <DownloadAdModal />
-      <CommunityPopup />
-      <SurpriseMe />
+      {authed && !asking && !introOn && <><CommunityPopup /><SurpriseMe /></>}
       {authed && asking && <ProfileGate />}
       {!authed && welcome && <Welcome onClose={() => setWelcome(false)} />}
-      {introOn ? <Intro onDone={done} /> : <AppAds />}
+      {introOn ? <Intro onDone={done} /> : authed && !asking && <AppAds />}
     </>
   );
 }

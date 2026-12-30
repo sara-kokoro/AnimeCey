@@ -1,7 +1,7 @@
 /** Les plans de l'app : Gratuit, Pro et Mage. Paiement unique pour la durée choisie, sans renouvellement automatique. */
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Crown, KeyRound, Loader2 } from "lucide-react";
+import { Check, Crown, KeyRound, Loader2, Sparkles, CloudDownload, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import api, { getApiError } from "@/api/axios";
 import { LIMITS, PLAN_NAME, untilLabel, useEntitlements } from "@/lib/entitlements";
@@ -16,9 +16,9 @@ import { cta } from "../ui";
 
 function Hero() {
   return (
-    <header className="relative h-[330px] overflow-hidden">
+    <header className="relative h-[370px] overflow-hidden magi-plans-hero">
       <img src={fond} alt="" className="absolute inset-0 w-full h-full object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-background/10" />
+      <div className="absolute inset-0 bg-linear-to-t from-background via-background/40 to-background/10" /><div className="absolute top-24 left-5 right-5 flex items-center gap-2 text-xs font-black tracking-[3px] text-white"><Crown className="w-5 h-5 text-primary" />MAGISTREAM PREMIUM</div>
     </header>
   );
 }
@@ -62,9 +62,10 @@ export default function AppPlans() {
       <Navbar />
       <Hero />
       <div className="px-5 -mt-24 relative pb-40">
-        <h1 className="font-display font-black text-[36px] leading-[1.02] tracking-[-1.4px]">Tout MagiStream, sans les interruptions.</h1>
-        <p className="mt-3 text-[16px] leading-relaxed text-foreground/80">Gratuit avec pubs, pour toujours. Pro et Mage les retirent et font filer tes téléchargements.</p>
+        <h1 className="font-display font-black text-[36px] leading-[1.02] tracking-[-1.4px]">Moins de limites.<br /><span className="text-primary">Plus de magie.</span></h1>
+        <p className="mt-3 text-[16px] leading-relaxed text-foreground/80">Tes soirées méritent mieux qu’une interruption. Débloque les profils, des sélections illimitées et plus de téléchargements chaque jour.</p>
 
+        <div className="mt-6 grid grid-cols-3 gap-2 text-center">{[{ Icon: ShieldCheck, label: "Sans pub vidéo" }, { Icon: CloudDownload, label: "Plus d’épisodes" }, { Icon: Users, label: "Plus de profils" }].map(({ Icon, label }) => <div key={label} className="rounded-2xl bg-surface/80 border border-border p-3"><Icon className="w-6 h-6 mx-auto text-primary" /><p className="mt-2 text-[11px] font-bold leading-tight">{label}</p></div>)}</div>
         {paid && (
           <div className="mt-5 rounded-2xl bg-surface border border-border p-4 flex items-center gap-3">
             <Crown className="shrink-0 w-6 h-6 text-primary" />
@@ -89,14 +90,14 @@ export default function AppPlans() {
           {PLAN_CARDS.map((c) => {
             const mine = paid && plan === c.id;
             return (
-              <motion.section key={c.id} layout className={`relative rounded-[28px] p-6 bg-surface border ${c.id === "mage" ? "border-primary" : "border-border"}`}>
+              <motion.section key={c.id} layout className={`relative rounded-[28px] p-6 magi-plan-card bg-surface border ${c.id === "mage" ? "border-primary" : "border-border"}`}>
                 {c.id === "mage" && artUrl("maki/couronne") && <img src={artUrl("maki/couronne")} alt="" draggable={false} className="absolute -top-14 right-5 w-24 h-auto pointer-events-none" />}
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="font-display font-black text-[30px] leading-none tracking-[-1px]">{c.name}</h2>
                     <p className="mt-1.5 text-[14.5px] text-muted-foreground font-medium">{c.tagline}</p>
                   </div>
-                  {c.badge && <span className="shrink-0 rounded-full bg-primary text-primary-foreground text-[11px] font-black px-3 py-1.5">{c.badge}</span>}
+                  {c.badge && <span className="max-w-[110px] shrink-0 rounded-full bg-primary text-primary-foreground text-[11px] font-black px-3 py-1.5">{c.badge}</span>}
                 </div>
                 <p className="mt-5 flex items-baseline gap-2">
                   <span className="font-display font-black text-[40px] leading-none tracking-[-1.5px]">{money(priceFor(c.id, months))}</span>
@@ -116,8 +117,9 @@ export default function AppPlans() {
           })}
         </div>
 
+        <p className="mt-6 rounded-2xl border border-border p-4 text-sm font-semibold">Les quotas se réinitialisent chaque jour à 00:00 UTC. Les épisodes déjà téléchargés se regardent toujours sans pub.</p>
         <p className="mt-6 text-[13px] leading-relaxed text-muted-foreground">Paiement unique pour la durée choisie. Pas de renouvellement automatique : l'abonnement s'arrête tout seul à la fin, sans rien à annuler. Les prix et les avantages peuvent évoluer.</p>
-        <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">Gratuit : avec pubs, {LIMITS.free.sessions} écran à la fois, {LIMITS.free.requestsPerDay} demandes de titres par jour.</p>
+        <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">Gratuit : 10 téléchargements par jour, 5 épisodes par sélection, avec pubs, {LIMITS.free.sessions} écran à la fois, {LIMITS.free.requestsPerDay} demandes de titres par jour.</p>
       </div>
 
       {pick && (

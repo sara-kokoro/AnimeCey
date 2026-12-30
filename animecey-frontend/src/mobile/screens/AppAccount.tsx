@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { ChevronRight, Lock, Pencil, Send } from "lucide-react";
+import { ChevronRight, Lock, Pencil, Send, Crown, Facebook, MessageCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useNavigate } from "@/lib/router";
 import { fetchTopRated, fetchTopWeek } from "@/api/animes";
@@ -21,7 +21,11 @@ import { ProfileEditor } from "../ProfileEditor";
 import { usePrefs } from "../lib/prefs";
 import { useProfiles } from "../lib/profiles";
 import { THEMES, useTheme } from "../lib/theme";
-import { share } from "../lib/api";
+import { share, openOutside } from "../lib/api";
+import { SOCIAL } from "@/config/social";
+import { ShareScene } from "../art/ShareScene";
+import { PremiumHint } from "../PremiumHint";
+import { downloadsLeft } from "../PlaybackGate";
 import { PosterCard, Row, Switch, WideCard, cta } from "../ui";
 
 type Ref = { id: number; anime: Anime };
@@ -69,7 +73,7 @@ export default function AppAccount() {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
-      <header className="relative h-[430px] overflow-hidden">
+      <header className="relative h-[380px] overflow-hidden">
         <NightScene className="absolute inset-0 w-full h-full" />
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/20 to-transparent" />
         <div className="absolute inset-x-0 bottom-3 flex flex-col items-center">
@@ -81,6 +85,8 @@ export default function AppAccount() {
         </div>
       </header>
 
+      <div className="mx-5 mt-4 flex justify-center gap-3 text-xs font-bold"><span className="magi-pill"><Crown className="w-4 h-4 text-primary" />{PLAN_NAME[plan]}</span><span className="magi-pill">{stock || "Ta bibliothèque"}</span></div>
+      <div className="mx-5 mt-5"><PremiumHint /></div>
       <div className="px-5 pt-3">{isAuthenticated ? <button onClick={ask} className="w-full h-14 rounded-2xl border border-foreground/30 font-extrabold">Changer de profil</button> : <button onClick={() => nav("/auth")} className={cta}>Me connecter</button>}</div>
 
       {!!list.data?.length && <Row title="Ma liste">{list.data.map((r) => <PosterCard key={r.id} anime={r.anime} />)}</Row>}
@@ -88,12 +94,13 @@ export default function AppAccount() {
       {!!reco.data?.length && <Row title="On parie que tu vas aimer">{reco.data.slice(0, 10).map((a) => <WideCard key={a.id} anime={a} note={`Noté ${a.score} sur 10`} />)}</Row>}
       {!!top.data?.length && <Row title="Ce que tout le monde regarde">{top.data.slice(0, 10).map((a, i) => <WideCard key={a.id} anime={a} rank={i + 1} />)}</Row>}
 
-      <section className="mx-5 mt-11 rounded-[26px] bg-surface border border-border p-5">
-        <h2 className="font-display font-black text-[23px] leading-tight">Fais tourner l'app</h2>
-        <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">Un pote sans MagiStream, c'est un pote à qui tu dois tout raconter.</p>
-        <button onClick={() => (window as unknown as { MagiNative?: { shareApk?: () => void } }).MagiNative?.shareApk?.()} className={`${cta} mt-4`}><Send className="w-5 h-5" />Envoyer le fichier</button>
+      <section className="magi-share mx-5 mt-11 rounded-[30px] p-5 overflow-hidden">
+        <ShareScene /><p className="text-xs font-black tracking-[3px] text-primary uppercase">Les bons univers se partagent</p><h2 className="mt-3 font-display font-black text-[30px] leading-tight">Fais tourner l’app.<br />Pas les spoilers.</h2>
+        <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">Offre à ta bande des soirées qui finissent par « encore un épisode ». Envoie l’APK directement, même par Bluetooth.</p>
+        <button onClick={() => { const native = (window as unknown as { MagiNative?: { shareApk?: () => void } }).MagiNative; if (native?.shareApk) native.shareApk(); else toast.info("Le partage du fichier APK est disponible dans l’application Android installée."); }} className={`${cta} mt-4`}><Send className="w-5 h-5" />Envoyer le fichier</button>
       </section>
 
+      <section className="mx-5 mt-7 rounded-[26px] bg-surface border border-border p-5"><h2 className="font-display font-black text-2xl flex items-center gap-2"><Sparkles className="text-primary w-6 h-6" />Le cercle Magi</h2><p className="mt-2 text-sm text-muted-foreground">Les nouveautés, les annonces et ta communauté. Garde le lien.</p><div className="mt-4 grid grid-cols-3 gap-2">{[{ label: "Telegram", url: SOCIAL.telegram, Icon: Send }, { label: "WhatsApp", url: SOCIAL.whatsapp, Icon: MessageCircle }, { label: "Facebook", url: SOCIAL.facebook, Icon: Facebook }].filter((x) => x.url).map(({ label, url, Icon }) => <button key={label} onClick={() => openOutside(url)} className="min-h-20 rounded-2xl border border-border flex flex-col items-center justify-center gap-2 text-xs font-bold"><Icon className="w-6 h-6 text-primary" />{label}</button>)}</div></section>
       <Group title="Abonnement">
         <Line label="Mon plan" value={paid ? `${PLAN_NAME[plan]}, jusqu'au ${untilLabel(until)}` : "Gratuit"} to="/plans" />
         <Line label="J'ai un code" to="/code" />

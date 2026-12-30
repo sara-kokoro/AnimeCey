@@ -32,6 +32,8 @@ export default defineConfig({
   css: { postcss: { plugins: [] } },
   resolve: {
     alias: [
+      { find: "@/components/player/ServCeyPlayer", replacement: here("./src/mobile/player/ServCeyPlayer.tsx") },
+      { find: "@/stores/downloads", replacement: here("./src/mobile/stores/downloads.ts") },
       { find: "@/components/layout/Navbar", replacement: here("./src/mobile/AppBar.tsx") },
       { find: "@/components/layout/Footer", replacement: here("./src/mobile/shims/Footer.tsx") },
       { find: "@/lib/previewHost", replacement: here("./src/mobile/shims/previewHost.ts") },

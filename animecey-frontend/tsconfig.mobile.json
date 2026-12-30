@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.app.json","compilerOptions":{"lib":["ES2022","DOM","DOM.Iterable"],"noEmit":true,"paths":{"@/components/player/ServCeyPlayer":["./src/mobile/player/ServCeyPlayer.tsx"],"@/stores/downloads":["./src/mobile/stores/downloads.ts"],"@/*":["./src/*"]}},"include":["src/mobile/**/*.ts","src/mobile/**/*.tsx","src/vite-env.d.ts"],"exclude":["src/mobile/test"]}

@@ -43,3 +43,20 @@ html[data-theme="gris"] {
   --secondary: #393c43; --secondary-foreground: #f3f3f4; --muted: #393c43;
   --muted-foreground: #b3b6bd; --text-dim: #8d9199;
 }
+
+/* Android 3.0 : ornements locaux et transitions limitées aux déplacements/opacité. */
+.magi-glass { border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 8%, var(--surface)), var(--surface)); box-shadow: 0 20px 60px #0006; }
+.magi-pill { display: inline-flex; align-items: center; gap: 7px; border-radius: 99px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; font-weight: 700; }
+.magi-share { border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); background: radial-gradient(ellipse at 85% 5%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 70%), var(--surface); }
+.magi-library-pass, .magi-premium-hint { border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border)); background: linear-gradient(120deg, color-mix(in srgb, var(--primary) 9%, var(--surface)), var(--surface)); }
+.magi-plan-card { background: radial-gradient(ellipse at right top, #ff7a2212, transparent 60%), var(--surface); box-shadow: 0 12px 35px #0002; }
+.magi-entry-progress { animation: magi-enter 1.2s ease-out both; transform-origin: left; }
+@keyframes magi-enter { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.magi-surprise { background: radial-gradient(ellipse at top, #ff7a221a, transparent 65%), var(--surface); }
+.magi-watch-frame { margin-top: calc(env(safe-area-inset-top, 0px) + 14px); border-radius: 22px; }
+.magi-player:fullscreen { width: 100vw; height: 100dvh; }
+.magi-player.magi-cinema { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 120; }
+@media (orientation: portrait) { .magi-player.magi-cinema.magi-landscape { inset: auto; top: 50%; left: 50%; width: 100dvh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg); } }
+.magi-player [aria-label="Plein écran paysage"], .magi-player [aria-label="Plein écran"], .magi-player [aria-label="Quitter le plein écran"] { background: #ffffff15; border: 1px solid #ffffff20; }
+@media (max-width: 440px) { .magi-player .group\/vol { display: none; } .magi-player [aria-label="Épisode suivant"] { display: none; } }
+@media (prefers-reduced-motion: reduce) { .magi-alive *, .magi-float, .magi-twinkle, .magi-blink, .magi-entry-progress { animation: none !important; } }

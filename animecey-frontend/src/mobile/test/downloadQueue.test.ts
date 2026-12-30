@@ -1,0 +1,21 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const m = vi.hoisted(() => ({ ad: vi.fn(), saved: vi.fn(), left: vi.fn(), count: vi.fn(), plan: "free", signed: true }));
+vi.mock("@/stores/auth", () => ({ useAuthStore: { getState: () => ({ isAuthenticated: m.signed }) } }));
+vi.mock("@/lib/entitlements", () => ({ getEntitlements: () => ({ plan: m.plan }) }));
+vi.mock("../PlaybackGate", () => ({ adGate: m.ad, downloadsLeft: m.left, countDownloads: m.count, QUOTA_MSG: "Limite du jour atteinte" }));
+vi.mock("@/lib/offlineDb", () => ({ hasVideo: m.saved, CHUNK_SIZE: 1024, deleteVideo: vi.fn(), getPartial: vi.fn(), putChunk: vi.fn(), saveVideo: vi.fn() }));
+vi.mock("@/lib/covers", () => ({ ensureCover: vi.fn() }));
+vi.mock("@/lib/nativeDownloads", () => ({ isNativeApp: () => true, nativePlugin: () => ({ list: async () => ({ items: [] }), addListener: async () => ({}), requestPermissions: async () => {}, start: async () => {} }) }));
+vi.mock("@/lib/appPrefs", () => ({ getWifiOnly: () => false, isOnWifi: () => true }));
+vi.mock("@/api/axios", () => ({ default: { defaults: { baseURL: "https://test.invalid" } } }));
+import { useDownloadsStore } from "../stores/downloads";
+const task = (id: number) => ({ episodeId: id, animeId: 1, animeTitle: "Test", episodeNumber: id, seasonLabel: "Saison 2", language: "VF" });
+beforeEach(() => { vi.clearAllMocks(); m.signed = true; m.plan = "free"; m.saved.mockResolvedValue(false); m.ad.mockResolvedValue(true); m.left.mockReturnValue(10); useDownloadsStore.setState({ tasks: [], adBatch: null }); });
+describe("file Android", () => {
+  it("une pub par nouvel épisode gratuit", async () => { const n = await useDownloadsStore.getState().requestDownloads([task(1), task(2)]); expect(n).toBe(2); expect(m.ad).toHaveBeenCalledTimes(2); expect(m.count).toHaveBeenCalledTimes(2); });
+  it("un fichier déjà téléchargé ne déclenche aucune publicité", async () => { m.saved.mockResolvedValue(true); expect(await useDownloadsStore.getState().requestDownloads([task(1)])).toBe(0); expect(m.ad).not.toHaveBeenCalled(); });
+  it("une publicité annulée n'ajoute pas le fichier", async () => { m.ad.mockResolvedValue(false); expect(await useDownloadsStore.getState().requestDownloads([task(1)])).toBe(0); expect(m.count).not.toHaveBeenCalled(); });
+  it("refuse six épisodes gratuits", async () => { await expect(useDownloadsStore.getState().requestDownloads(Array.from({ length: 6 }, (_, i) => task(i)))).rejects.toThrow("5 épisodes maximum"); expect(m.ad).not.toHaveBeenCalled(); });
+  it("sans compte : aucun téléchargement", async () => { m.signed = false; await expect(useDownloadsStore.getState().requestDownloads([task(1)])).rejects.toThrow("Connecte-toi"); });
+  it("quota épuisé : aucun fichier ajouté", async () => { m.left.mockReturnValue(0); await expect(useDownloadsStore.getState().requestDownloads([task(1)])).rejects.toThrow("Limite du jour"); expect(m.count).not.toHaveBeenCalled(); });
+});

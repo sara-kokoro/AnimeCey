@@ -37,6 +37,8 @@ export const PLAN_CARDS: PlanCard[] = [
     features: [
       "Plus de pubs vidéo ni de pop-ups",
       "Les annonces de nos partenaires restent",
+      "30 téléchargements par jour · reset à minuit UTC",
+      "Sélection d’épisodes illimitée",
       "Téléchargements plus rapides",
       `${LIMITS.pro.sessions} écrans en même temps, ${LIMITS.pro.profiles} profils`,
       "3 icônes d'app à débloquer",
@@ -52,6 +54,8 @@ export const PLAN_CARDS: PlanCard[] = [
     features: [
       "Tout le plan Pro",
       "Zéro pub, sous toutes ses formes",
+      "Téléchargements illimités chaque jour",
+      "Sélection d’épisodes illimitée",
       "Téléchargements extrêmement rapides",
       `${LIMITS.mage.sessions} écrans en même temps, ${LIMITS.mage.profiles} profils`,
       "Export vers la galerie",
