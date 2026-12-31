@@ -28,12 +28,6 @@ export async function adminDeleteAnime(id: number) {
   await api.delete(`/admin/animes/${id}`);
 }
 
-export type Rights = "none" | "own" | "licensed";
-/** Droits de diffusion : sans eux, ni lecture ni téléchargement. */
-export async function adminSetRights(id: number, rights: Rights, note?: string) {
-  const res = await api.put(`/admin/rights/${id}`, { rights, note });
-  return res.data;
-}
 
 export async function setFeatured(id: number, featured: boolean) {
   const res = await api.put(`/admin/animes/${id}/featured`, { is_featured: featured });

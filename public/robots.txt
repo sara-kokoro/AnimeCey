@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /auth
+Disallow: /profile
+Disallow: /notifications
+Disallow: /watch/
+
+Sitemap: https://www.magi-stream.online/sitemap.xml

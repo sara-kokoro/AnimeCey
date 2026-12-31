@@ -62,6 +62,8 @@ _MIGRATIONS = [
     "ALTER TABLE episodes ADD COLUMN IF NOT EXISTS stream_type VARCHAR(10)",
     "ALTER TABLE episodes ADD COLUMN IF NOT EXISTS links_refreshed_at TIMESTAMPTZ",
     "ALTER TABLE episodes ADD COLUMN IF NOT EXISTS thumb_msg_id INTEGER",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS plan VARCHAR(20) NOT NULL DEFAULT 'free'",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_expires_at TIMESTAMPTZ",
     "ALTER TABLE anime_seasons ADD COLUMN IF NOT EXISTS kind VARCHAR(16)",
     "ALTER TABLE app_notifications ALTER COLUMN path TYPE VARCHAR(1000)",
     "UPDATE anime_seasons SET kind = CASE "

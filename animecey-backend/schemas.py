@@ -56,6 +56,8 @@ class UserPublic(BaseModel):
     email: str
     role: str
     avatar_url: Optional[str] = None
+    plan: str = "free"
+    plan_expires_at: Optional[datetime] = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

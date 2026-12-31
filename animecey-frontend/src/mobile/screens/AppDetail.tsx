@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { Bookmark, Check, Clapperboard, CloudDownload, ExternalLink, Heart, Loader2, Play, Share2, Star, X } from "lucide-react";
+import { Bookmark, Check, Clapperboard, CloudDownload, Heart, Loader2, Play, Share2, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useNavigate, useParams } from "@/lib/router";
 import { fetchAnime, fetchSimilar } from "@/api/animes";
@@ -21,10 +21,9 @@ import { canSelect } from "../lib/downloadRules";
 import type { Language } from "@/types";
 import { Navbar } from "../AppBar";
 import { Fox } from "../art/Mascots";
-import { art, fetchWhere, kindOf, openOutside, share, SITE } from "../lib/api";
+import { art, kindOf, openOutside, share, SITE } from "../lib/api";
 import { Empty, Img, PosterCard, Row, cta } from "../ui";
 
-const KIND: Record<string, string> = { free: "Gratuit", ads: "Gratuit avec pub", flatrate: "Abonnement", rent: "Location", buy: "Achat" };
 type Ref = { anime: { id: number } };
 
 export default function AppDetail() {

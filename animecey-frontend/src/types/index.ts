@@ -15,8 +15,6 @@ export interface Anime {
   year: number;
   trailer_url?: string;
   category?: "anime" | "live";
-  /** droits de diffusion déclarés : lecture et téléchargement possibles */
-  playable?: boolean;
   languages_available: Language[];
   seasons_count: number;
   episodes_count: number;

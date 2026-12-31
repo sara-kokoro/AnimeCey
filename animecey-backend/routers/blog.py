@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 import unicodedata
@@ -11,12 +13,14 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth import require_admin
+from auth import get_current_user, get_current_user_optional, require_admin
 from database import get_db
-from models_blog import BlogImage, BlogPost
+from models import User, UserRole
+from models_blog import BlogComment, BlogImage, BlogLike, BlogPack, BlogPost
 from services import httpcache
 
 router = APIRouter()        # /api/blog : public
@@ -146,6 +150,132 @@ async def get_media(image_id: int, db: AsyncSession = Depends(get_db)):
     )
 
 
+async def _pack_items(db: AsyncSession) -> list[dict]:
+    posts = (
+        await db.execute(
+            select(BlogPost).where(*_visible()).order_by(BlogPost.published_at.desc(), BlogPost.id.desc()).limit(100)
+        )
+    ).scalars().all()
+    likes = dict(
+        (await db.execute(select(BlogLike.post_id, func.count()).group_by(BlogLike.post_id))).all()
+    )
+    return [{**_full(p), "likes_count": likes.get(p.id, 0)} for p in posts]
+
+
+@router.get("/pack")
+async def get_pack(since: str = Query("", max_length=40), db: AsyncSession = Depends(get_db)):
+    """Journal de l'application. Les articles ne sont renvoyés que si la version a changé."""
+    pack = await db.get(BlogPack, 1)
+    if pack:
+        version, items = pack.version, None
+    else:
+        # jamais publié : on sert les articles en direct (les « j'aime » ne changent pas la version)
+        items = await _pack_items(db)
+        stable = [{k: v for k, v in i.items() if k != "likes_count"} for i in items]
+        version = "live-" + hashlib.sha1(json.dumps(stable, sort_keys=True).encode()).hexdigest()[:16]
+    if since == version:
+        return {"changed": False, "version": version, "items": []}
+    return {"changed": True, "version": version, "items": items if items is not None else json.loads(pack.data)}
+
+
+async def _visible_post_id(db: AsyncSession, slug: str) -> int:
+    post_id = (await db.execute(select(BlogPost.id).where(BlogPost.slug == slug, *_visible()))).scalar_one_or_none()
+    if post_id is None:
+        raise HTTPException(status_code=404, detail="Article introuvable")
+    return post_id
+
+
+async def _like_state(db: AsyncSession, post_id: int, user_id: int | None) -> dict:
+    count = (await db.execute(select(func.count()).select_from(BlogLike).where(BlogLike.post_id == post_id))).scalar() or 0
+    liked = False
+    if user_id is not None:
+        liked = bool((await db.execute(
+            select(BlogLike.id).where(BlogLike.post_id == post_id, BlogLike.user_id == user_id)
+        )).first())
+    return {"liked": liked, "likes_count": count}
+
+
+@router.get("/{slug}/like")
+async def like_state(slug: str, user: Optional[User] = Depends(get_current_user_optional), db: AsyncSession = Depends(get_db)):
+    return await _like_state(db, await _visible_post_id(db, slug), user.id if user else None)
+
+
+@router.post("/{slug}/like")
+async def like(slug: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    post_id, user_id = await _visible_post_id(db, slug), user.id
+    if not (await _like_state(db, post_id, user_id))["liked"]:
+        db.add(BlogLike(post_id=post_id, user_id=user_id))
+        try:
+            await db.commit()
+        except IntegrityError:  # double appui simultané
+            await db.rollback()
+    return await _like_state(db, post_id, user_id)
+
+
+@router.delete("/{slug}/like")
+async def unlike(slug: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    post_id, user_id = await _visible_post_id(db, slug), user.id
+    await db.execute(delete(BlogLike).where(BlogLike.post_id == post_id, BlogLike.user_id == user_id))
+    await db.commit()
+    return await _like_state(db, post_id, user_id)
+
+
+class CommentIn(BaseModel):
+    content: str = Field(min_length=2, max_length=1000)
+
+
+def _comment(c: BlogComment, username: str) -> dict:
+    return {"id": c.id, "content": c.content, "created_at": _iso(c.created_at), "user_id": c.user_id, "username": username}
+
+
+@router.get("/{slug}/comments")
+async def list_comments(slug: str, db: AsyncSession = Depends(get_db)):
+    post_id = await _visible_post_id(db, slug)
+    rows = (await db.execute(
+        select(BlogComment, User.username)
+        .join(User, User.id == BlogComment.user_id)
+        .where(BlogComment.post_id == post_id)
+        .order_by(BlogComment.created_at.desc(), BlogComment.id.desc())
+        .limit(200)
+    )).all()
+    return [_comment(c, name) for c, name in rows]
+
+
+@router.post("/{slug}/comments")
+async def add_comment(slug: str, body: CommentIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    post_id = await _visible_post_id(db, slug)
+    content = body.content.strip()
+    if len(content) < 2:
+        raise HTTPException(status_code=422, detail="Commentaire trop court")
+    recent = (await db.execute(
+        select(BlogComment.id).where(
+            BlogComment.user_id == user.id,
+            BlogComment.created_at > datetime.now(timezone.utc) - timedelta(seconds=15),
+        )
+    )).first()
+    if recent:
+        raise HTTPException(status_code=429, detail="Attends quelques secondes avant de commenter à nouveau.")
+    comment = BlogComment(post_id=post_id, user_id=user.id, content=content)
+    db.add(comment)
+    await db.commit()
+    await db.refresh(comment)
+    httpcache.clear()
+    return _comment(comment, user.username)
+
+
+@router.delete("/comments/{comment_id}")
+async def delete_comment(comment_id: int, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    comment = await db.get(BlogComment, comment_id)
+    if not comment:
+        raise HTTPException(status_code=404, detail="Commentaire introuvable")
+    if comment.user_id != user.id and user.role != UserRole.admin:
+        raise HTTPException(status_code=403, detail="Tu ne peux supprimer que tes commentaires")
+    await db.delete(comment)
+    await db.commit()
+    httpcache.clear()
+    return {"deleted": comment_id}
+
+
 @router.get("/{slug}")
 async def get_post(slug: str, db: AsyncSession = Depends(get_db)):
     post = (await db.execute(select(BlogPost).where(BlogPost.slug == slug, *_visible()))).scalar_one_or_none()
@@ -218,6 +348,21 @@ async def admin_upload_image(
     await db.commit()
     await db.refresh(img)
     return {"id": img.id, "url": f"/api/blog/media/{img.id}", "size": len(data)}
+
+
+@admin_router.post("/publish-pack")
+async def admin_publish_pack(_admin_user=Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    """« Actualiser le blog » : fige les articles visibles sous une nouvelle version."""
+    version = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+    data = json.dumps(await _pack_items(db), ensure_ascii=False)
+    pack = await db.get(BlogPack, 1)
+    if pack:
+        pack.version, pack.data = version, data
+    else:
+        db.add(BlogPack(id=1, version=version, data=data))
+    await db.commit()
+    httpcache.clear()
+    return {"version": version}
 
 
 @admin_router.post("/seed")
@@ -300,6 +445,8 @@ async def admin_delete(post_id: int, _admin_user=Depends(require_admin), db: Asy
     post = (await db.execute(select(BlogPost).where(BlogPost.id == post_id))).scalar_one_or_none()
     if not post:
         raise HTTPException(status_code=404, detail="Article introuvable")
+    await db.execute(delete(BlogLike).where(BlogLike.post_id == post_id))
+    await db.execute(delete(BlogComment).where(BlogComment.post_id == post_id))
     await db.delete(post)
     await db.commit()
     httpcache.clear()

@@ -19,6 +19,9 @@ class _Settings:
     # Database
     DATABASE_URL: str = os.getenv("DATABASE_URL", "postgresql+asyncpg://neondb_owner:npg_PA2ZHWcl7SUe@ep-sweet-water-anqfx5fa.c-6.us-east-1.aws.neon.tech/neondb?ssl=require")
 
+    # Seul ce compte peut ajouter un titre (utilisé par auth.can_add_anime)
+    ADD_ANIME_EMAIL: str = os.getenv("ADD_ANIME_EMAIL", "admin@animecey.app")
+
     # JWT
     SECRET_KEY: str = os.getenv(
         "SECRET_KEY",
