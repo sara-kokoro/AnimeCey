@@ -95,6 +95,17 @@ if (System.getenv('MAGI_KEYSTORE_FILE')) {
                 for name in ['maki','bouh','nuit']:
                     source = ROOT / f'icons/{name}.png'
                     if source.exists(): Image.open(source).resize((size,size)).save(folder/f'icon_{name}.png')
+    # Garantie : chaque icône déclarée dans le manifeste existe, même si Pillow ou le logo manquent.
+    for name in ['maki', 'bouh', 'nuit']:
+        if list((APP / 'src/main/res').glob(f'mipmap-*/icon_{name}.png')):
+            continue
+        source = ROOT / f'icons/{name}.png'
+        if not source.exists():
+            raise SystemExit(f'Icône source introuvable : {source}')
+        folder = APP / 'src/main/res/mipmap-xxxhdpi'
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, folder / f'icon_{name}.png')
+        print(f'icon_{name}.png copiée sans redimensionnement (logo ou Pillow indisponible).')
     print('Android préparé ; signature et Firebase utilisent uniquement les secrets de fabrication.')
 
 if __name__ == '__main__': prepare(max(1, int(sys.argv[1]) if len(sys.argv)>1 else 1))
