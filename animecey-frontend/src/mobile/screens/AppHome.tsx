@@ -13,11 +13,10 @@ import { useAuthStore } from "@/stores/auth";
 import type { Anime } from "@/types";
 import { Navbar } from "../AppBar";
 import { CoverflowCarousel } from "@/components/home/CoverflowCarousel";
-import { Prank } from "../Prank";
 import { useBlogPack } from "../lib/blogPack";
 import { useProfiles } from "../lib/profiles";
 import { art, kindOf, type Resume } from "../lib/api";
-import { ArchRail, ChartList, DeckRail, FreshRail, MosaicRail, PanelRail, RankRail, ResumeRail, Section, ShelfRail, StageRail, TicketRail, WallRail } from "../rails";
+import { PortalRail, ConstellationRail, ArchRail, ChartList, DeckRail, FreshRail, MosaicRail, PanelRail, RankRail, ResumeRail, Section, ShelfRail, StageRail, TicketRail, WallRail } from "../rails";
 import { Empty, Img, RowSkeleton, cta } from "../ui";
 
 /** Les genres se suivent sans se ressembler. */
@@ -93,7 +92,7 @@ export default function AppHome() {
     const len = Math.min(6, Math.max(an.length, liveMix.length));
     return Array.from({ length: len }, (_, i) => [an[i] ?? liveMix[i], an[i] ? liveMix[i] : undefined] as [Anime, Anime | undefined]);
   }, [featured.data, trending.data, latest.data, liveMix]);
-  const going = (resume.data ?? []).filter((r) => r.anime.playable !== false);
+  const going = (resume.data ?? []).filter((r) => (r.anime as Anime & { playable?: boolean }).playable !== false);
   const loading = !pairs.length && [featured, trending, latest, live].some((q) => q.isLoading);
   const dead = !pairs.length && !loading;
   const hour = new Date().getHours();
@@ -122,10 +121,10 @@ export default function AppHome() {
       {trending.isLoading ? <RowSkeleton /> : !!trending.data?.length && <Section title="Tout le monde en parle" to="/catalogue?sort=score"><StageRail items={trending.data.slice(0, 10)} /></Section>}
       {!!top.data?.length && <Section title="Le top 10 de la semaine"><RankRail items={top.data.slice(0, 10)} /></Section>}
       {!!liveMix.length && <Section title="Films et séries" hint="Avec de vrais acteurs." to="/catalogue?category=live"><PanelRail items={liveMix} /></Section>}
-      {!!latest.data?.length && <Section title={hour >= 21 || hour < 5 ? "Arrivés cette nuit" : "Fraîchement arrivés"} to="/catalogue?sort=recent"><MosaicRail items={latest.data.slice(0, 15)} /></Section>}
+      {!!latest.data?.length && <Section title={hour >= 21 || hour < 5 ? "Arrivés cette nuit" : "Fraîchement arrivés"} to="/catalogue?sort=recent"><PortalRail items={latest.data.slice(0, 15)} /></Section>}
       {!!live.data?.films?.length && <Section title="Une séance ce soir ?" hint="Les films à voir." to="/films?category=live"><TicketRail items={live.data.films.slice(0, 12)} /></Section>}
       {!!rated.data?.length && <Section title="Les mieux notés"><div className="mt-5 px-3"><CoverflowCarousel tabs={[{ key: "rated", label: "Mieux notés", items: rated.data }, { key: "trending", label: "Tendances", items: trending.data }, { key: "week", label: "Top semaine", items: top.data }, { key: "latest", label: "Derniers ajouts", items: latest.data }]} /></div></Section>}
-      {!!live.data?.series?.length && <Section title="La prochaine série ?" hint="Balaie jusqu'à trouver la tienne." to="/series?category=live"><DeckRail items={live.data.series.slice(0, 14)} /></Section>}
+      {!!live.data?.series?.length && <Section title="La prochaine série ?" hint="Balaie jusqu'à trouver la tienne." to="/series?category=live"><ConstellationRail items={live.data.series.slice(0, 14)} /></Section>}
       {!!filmsJp.data?.items.length && <Section title="Films japanime" to="/films-japanime"><ArchRail items={filmsJp.data.items} /></Section>}
       {!!live.data?.top_week.length && <Section title="Top 10 films et séries"><ChartList items={live.data.top_week} /></Section>}
       {!!live.data?.new_releases?.length && <Section title="Nouveautés du moment" to="/catalogue?category=live"><WallRail items={live.data.new_releases.slice(0, 16)} /></Section>}
@@ -139,7 +138,6 @@ export default function AppHome() {
           {!!i && <Img src={p.cover_url ? mediaUrl(p.cover_url) : null} className="w-28 h-20 rounded-[18px] object-cover" />}
         </Link>))}</div></Section>}
       <div className="h-32" />
-      <Prank />
     </div>
   );
 }

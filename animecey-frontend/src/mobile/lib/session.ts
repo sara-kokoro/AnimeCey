@@ -85,6 +85,7 @@ export function usePlanSync() {
     refresh();
     const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    const heartbeat = window.setInterval(onVisible, 60_000);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.clearInterval(heartbeat); };
   }, [authed]);
 }

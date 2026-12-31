@@ -18,6 +18,8 @@ from services.httpcache import ResponseCacheMiddleware
 
 from config import settings
 from database import init_db
+import models_app
+import models_payments
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # ses logs contiennent l'URL complète, donc la clé TMDB
@@ -40,11 +42,8 @@ async def _ensure_admin():
     admin_email = os.getenv("ADMIN_EMAIL", "admin@animecey.app")
     admin_password = os.getenv("ADMIN_PASSWORD")
     if not admin_password:
-        logger.warning(
-            "ADMIN_PASSWORD n'est pas défini : mot de passe par défaut utilisé. "
-            "Définis ADMIN_PASSWORD dans les variables d'environnement."
-        )
-        admin_password = "m@cabre"
+        logger.warning("ADMIN_PASSWORD absent : aucun compte administrateur créé automatiquement.")
+        return
 
     async with async_session() as db:
         has_admin = (
@@ -213,6 +212,7 @@ app.add_middleware(
 from routers import admin, anilist, animes, auth, comments, episodes, folders, notifications, push, reports, search, tmcooper, tmdb, users  # noqa: E402
 from routers import ads as ads_router, app_notifications as app_notifications_router, track as track_router  # noqa: E402
 from routers import calendar as calendar_router  # noqa: E402
+from routers import profiles as profiles_router
 from routers import plans as plans_router  # noqa: E402
 from routers import catalog as catalog_router  # noqa: E402
 from routers import requests as requests_router  # noqa: E402
@@ -238,6 +238,7 @@ app.include_router(tmdb.router, prefix="/api/tmdb", tags=["TMDB"])
 app.include_router(anilist.router, prefix="/api/anilist", tags=["AniList"])
 app.include_router(catalog_router.router, prefix="/api/catalog", tags=["Catalog"])
 app.include_router(calendar_router.router, prefix="/api/calendar", tags=["Calendar"])
+app.include_router(profiles_router.router, prefix="/api/profiles", tags=["App profiles"])
 app.include_router(plans_router.router, prefix="/api/plans", tags=["Plans & Payments"])
 app.include_router(blog_router.router, prefix="/api/blog", tags=["Blog"])
 app.include_router(ads_router.router, prefix="/api/ads", tags=["Ads"])

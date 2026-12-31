@@ -361,6 +361,7 @@ class PushUnsubscribeRequest(BaseModel):
 
 
 class AdminStatsResponse(BaseModel):
+    downloads_today: int = 0
     animes_count: int
     episodes_count: int
     users_count: int

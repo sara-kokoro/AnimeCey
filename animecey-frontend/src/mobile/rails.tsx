@@ -235,3 +235,21 @@ export function Shelf({ a, className = "" }: { a: Anime; className?: string }) {
   );
 }
 export const ShelfRail = ({ items }: { items: Anime[] }) => <div className={`${strip} gap-4`}>{items.map((a) => <Shelf key={a.id} a={a} className="snap-start shrink-0 w-[58vw] max-w-[250px]" />)}</div>;
+
+/** Portails : ruban paysage illuminé ; aucune affiche portrait dans cette collection. */
+export function PortalRail({ items }: { items: Anime[] }) {
+  return <div className={`${strip} gap-4 pb-5`}>{items.map((a, i) => <motion.div key={a.id} initial={{ opacity: 0, y: 25 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ ...spring, delay: Math.min(i, 4) * .05 }} className="snap-start shrink-0 w-[84vw] max-w-[460px]">
+    <Link to={`/anime/${a.id}`} className="relative block aspect-video overflow-hidden rounded-[28px] border border-primary/40 shadow-[0_10px_35px_var(--background)] active:scale-[.98] transition-transform">
+      <Img src={art(a)} className="absolute inset-0 w-full h-full object-cover" />
+      <span className="absolute inset-0 bg-linear-to-t from-background via-background/15 to-transparent" />
+      <svg viewBox="0 0 400 225" className="absolute inset-0 w-full h-full text-primary pointer-events-none" fill="none" aria-hidden="true"><path d="M14 58V30Q14 14 30 14H70M330 211H370Q386 211 386 195V165" stroke="currentColor" strokeWidth="2" /><path d="M352 30l4 9 9 4-9 4-4 9-4-9-9-4 9-4z" fill="currentColor" /></svg>
+      <span className="absolute left-5 bottom-5 right-5"><span className="text-[11px] font-black uppercase tracking-[2px] text-primary">Un nouveau portail</span><span className="block mt-1 font-display font-black text-[23px] leading-tight line-clamp-2">{a.title}</span></span>
+    </Link></motion.div>)}</div>;
+}
+/** Constellation : prochaine série présentée comme une invitation de cinéma. */
+export function ConstellationRail({ items }: { items: Anime[] }) {
+  return <div className={`${strip} gap-4 pb-4`}>{items.map((a, i) => <Link key={a.id} to={`/anime/${a.id}`} className="snap-start shrink-0 w-[86vw] max-w-[460px]">
+    <div className="relative aspect-video rounded-[28px] overflow-hidden border border-border"><Img src={art(a)} className="w-full h-full object-cover" /><span className="absolute inset-0 bg-linear-to-t from-background/80 to-transparent" /><span className="absolute top-4 left-4 rounded-full bg-background/70 px-3 py-2 text-primary font-black text-sm">✦ {String(i + 1).padStart(2, "0")}</span><span className="absolute bottom-4 right-4 h-12 w-12 rounded-full bg-primary grid place-items-center"><Play className="w-5 h-5 fill-primary-foreground text-primary-foreground" /></span></div>
+    <h3 className="mt-3 font-display font-black text-[24px] leading-tight line-clamp-2">{a.title}</h3><p className="mt-1 text-[14px] font-medium text-muted-foreground">{meta(a)} · Ton prochain univers</p>
+  </Link>)}</div>;
+}

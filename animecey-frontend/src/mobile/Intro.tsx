@@ -4,6 +4,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { FoxLeap, Ghost } from "./art/Mascots";
 import { artVideo } from "./art/img";
 
+import poster from "./img/intro/poster.jpg";
+import mage from "./img/brand/mage.png";
+
 const WORD = [..."MagiStream"];
 const TOTAL = 3400;
 /** Si src/mobile/img/intro/intro.mp4 (ou .webm) existe, elle remplace l'animation dessinée. */
@@ -13,6 +16,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
   const calm = useReducedMotion();
   const video = calm ? undefined : (artVideo("intro/intro") ?? artVideo("kling_20261229_VIDEO_Create_a_h_5703_0"));
   const [show, setShow] = useState(true);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setShow(false), calm ? 900 : video ? VIDEO_MAX : TOTAL);
     return () => clearTimeout(t);
@@ -22,7 +26,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       {show && (
         <motion.div exit={{ opacity: 0, scale: 1.06 }} transition={{ duration: 0.4 }} onClick={() => setShow(false)} className="fixed inset-0 z-[100] bg-background overflow-hidden" role="presentation" data-testid="intro">
           {video ? (
-            <><video src={video} autoPlay muted playsInline onEnded={() => setShow(false)} onError={() => setShow(false)} className="absolute inset-0 w-full h-full object-contain" /><p className="absolute bottom-12 inset-x-5 text-center text-sm font-semibold text-foreground/70">Touche l’écran pour entrer dans ton univers</p></>
+            <><video src={video} poster={poster} preload="auto" autoPlay muted playsInline controls={false} disablePictureInPicture onPlaying={() => setReady(true)} onEnded={() => setShow(false)} onError={() => setShow(false)} className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${ready ? "opacity-100" : "opacity-0"}`} />{!ready && <div className="absolute inset-0 grid place-items-center bg-background"><img src={mage} alt="MagiStream" className="w-36 h-36 object-contain animate-pulse" /></div>}<p className="absolute bottom-12 inset-x-5 text-center text-sm font-semibold text-foreground/70">Touche l’écran pour entrer dans ton univers</p></>
           ) : (
             <>
           {/* faisceau du projecteur */}

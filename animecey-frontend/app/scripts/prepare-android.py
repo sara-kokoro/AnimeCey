@@ -1,165 +1,100 @@
-#!/usr/bin/env python3
-"""Prépare le projet Android généré par `npx cap add android` (lancé depuis le dossier app/).
-
-  1. copie le plugin natif (téléchargements en arrière-plan) et MainActivity ;
-  2. ajoute les permissions et le service dans AndroidManifest.xml ;
-  3. remplace l'icône par celle du site ;
-  4. règle le numéro de version (argument : numéro de build).
-"""
-import os
-import pathlib
+"""Complète le projet Android généré par Capacitor avant cap sync. Aucun secret embarqué."""
+from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
-build = sys.argv[1] if len(sys.argv) > 1 else "1"
-root = pathlib.Path(__file__).resolve().parent.parent
-android = root / "android"
-java_dir = android / "app/src/main/java/online/magistream/app"
-manifest = android / "app/src/main/AndroidManifest.xml"
-res = android / "app/src/main/res"
-gradle = android / "app/build.gradle"
+ROOT = Path(__file__).resolve().parents[1]
+ANDROID = ROOT / 'android'
+APP = ANDROID / 'app'
+NS = 'http://schemas.android.com/apk/res/android'
+ET.register_namespace('android', NS)
+A = lambda n: '{' + NS + '}' + n
 
-# 1. Code natif
-java_dir.mkdir(parents=True, exist_ok=True)
-for f in (root / "native").glob("*.java"):
-    shutil.copy(f, java_dir / f.name)
 
-# 2. Manifeste
-xml = manifest.read_text(encoding="utf-8")
-perms = [
-    "android.permission.POST_NOTIFICATIONS",
-    "android.permission.FOREGROUND_SERVICE",
-    "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
-    "android.permission.WAKE_LOCK",
-    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
-    "android.permission.ACCESS_NETWORK_STATE",
-]
-add = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms if p not in xml)
-xml = xml.replace("<application", add + "    <application", 1) if add else xml
-if "DownloadService" not in xml:
-    service = '        <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />\n    '
-    xml = xml.replace("</application>", service + "</application>", 1)
-# Aucun lien magi-stream.online n'est capté par l'app : ils s'ouvrent dans le navigateur ou l'app choisie par l'utilisateur.
-# (retire un éventuel filtre déjà présent dans un manifeste existant)
-xml = re.sub(r'\s*<intent-filter android:autoVerify="true">(?:(?!</intent-filter>).)*?go\.magi-stream\.online(?:(?!</intent-filter>).)*?</intent-filter>', "", xml, flags=re.S)
-# Notifications Firebase (FCM)
-if "MagiFirebaseService" not in xml:
-    fcm = (
-        '        <service android:name=".MagiFirebaseService" android:exported="false">\n'
-        '            <intent-filter>\n'
-        '                <action android:name="com.google.firebase.MESSAGING_EVENT" />\n'
-        '            </intent-filter>\n'
-        '        </service>\n    '
-    )
-    xml = xml.replace("</application>", fcm + "</application>", 1)
-manifest.write_text(xml, encoding="utf-8")
+def prepare(version):
+    if not (APP / 'src/main/AndroidManifest.xml').exists():
+        raise SystemExit('Exécute npx cap add android dans app/ avant ce script.')
+    java = APP / 'src/main/java/online/magistream/app'
+    java.mkdir(parents=True, exist_ok=True)
+    for f in (ROOT / 'native').glob('*.java'):
+        shutil.copy2(f, java / f.name)
+    manifest = APP / 'src/main/AndroidManifest.xml'
+    tree = ET.parse(manifest)
+    doc = tree.getroot()
+    for permission in ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC', 'android.permission.WAKE_LOCK']:
+        if not any(n.get(A('name')) == permission for n in doc.findall('uses-permission')):
+            ET.SubElement(doc, 'uses-permission', {A('name'): permission})
+    application = doc.find('application')
+    activity = application.find('activity')
+    activity.set(A('name'), 'online.magistream.app.MainActivity')
+    activity.set(A('exported'), 'true')
+    application.set(A('usesCleartextTraffic'), 'false')
+    for name, kind in [('online.magistream.app.DownloadService', 'download'), ('online.magistream.app.MagiFirebaseService', 'firebase')]:
+        if any(n.get(A('name')) == name for n in application.findall('service')): continue
+        attrs = {A('name'): name, A('exported'): 'false'}
+        if kind == 'download': attrs[A('foregroundServiceType')] = 'dataSync'
+        service = ET.SubElement(application, 'service', attrs)
+        if kind == 'firebase':
+            intent = ET.SubElement(service, 'intent-filter')
+            ET.SubElement(intent, 'action', {A('name'): 'com.google.firebase.MESSAGING_EVENT'})
+    # Icônes alternatives : alias de lancement indépendants, sans serveur.
+    launcher = next((f for f in activity.findall('intent-filter') if any(n.get(A('name')) == 'android.intent.category.LAUNCHER' for n in f.findall('category'))), None)
+    if launcher is not None: activity.remove(launcher)
+    for name in ['default','maki','bouh','nuit']:
+        alias_name = 'online.magistream.app.Icon' + name.capitalize()
+        if any(n.get(A('name')) == alias_name for n in application.findall('activity-alias')): continue
+        alias = ET.SubElement(application, 'activity-alias', {A('name'): alias_name, A('targetActivity'): 'online.magistream.app.MainActivity', A('exported'): 'true', A('enabled'): 'true' if name == 'default' else 'false', A('icon'): '@mipmap/ic_launcher' if name == 'default' else '@mipmap/icon_' + name, A('label'): 'MagiStream'})
+        intent = ET.SubElement(alias, 'intent-filter')
+        ET.SubElement(intent, 'action', {A('name'): 'android.intent.action.MAIN'})
+        ET.SubElement(intent, 'category', {A('name'): 'android.intent.category.LAUNCHER'})
+    tree.write(manifest, encoding='utf-8', xml_declaration=True)
+    gradle = APP / 'build.gradle'
+    text = gradle.read_text()
+    text = re.sub(r'versionCode\s+\d+', f'versionCode {version}', text)
+    text = re.sub(r'versionName\s+"[^"]+"', f'versionName "2027.{version}"', text)
+    additions = """
+// MagiStream: téléchargements, notifications Firebase et secours WorkManager.
+dependencies {
+    implementation 'androidx.work:work-runtime:2.10.1'
+    implementation platform('com.google.firebase:firebase-bom:33.12.0')
+    implementation 'com.google.firebase:firebase-messaging'
+}
+if (System.getenv('MAGI_KEYSTORE_FILE')) {
+    android {
+        signingConfigs {
+            magi {
+                storeFile file(System.getenv('MAGI_KEYSTORE_FILE'))
+                storePassword System.getenv('MAGI_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('MAGI_KEY_ALIAS')
+                keyPassword System.getenv('MAGI_KEY_PASSWORD')
+            }
+        }
+        buildTypes { release { signingConfig signingConfigs.magi } }
+    }
+}
+"""
+    if '// MagiStream:' not in text: text += additions
+    gradle.write_text(text)
+    if (ROOT / 'google-services.json').exists(): shutil.copy2(ROOT / 'google-services.json', APP / 'google-services.json')
+    # Default launcher icon is a local source, never an API fetch.
+    logo = ROOT.parent / 'src/mobile/img/brand/mage.png'
+    if logo.exists():
+        try:
+            from PIL import Image
+        except ImportError:
+            print('Icône conservée : installer Pillow pour fabriquer les tailles du nouveau logo.')
+        else:
+            image = Image.open(logo).convert('RGBA')
+            for density, size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+                folder = APP / f'src/main/res/mipmap-{density}'
+                folder.mkdir(parents=True,exist_ok=True)
+                for name in ['ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png']:
+                    image.resize((size,size)).save(folder/name)
+                for name in ['maki','bouh','nuit']:
+                    source = ROOT / f'icons/{name}.png'
+                    if source.exists(): Image.open(source).resize((size,size)).save(folder/f'icon_{name}.png')
+    print('Android préparé ; signature et Firebase utilisent uniquement les secrets de fabrication.')
 
-# 3. Icône (anciennes icônes carrées sur toutes les versions d'Android)
-icon = root.parent / "public/icon-512.png"
-if icon.exists():
-    shutil.rmtree(res / "mipmap-anydpi-v26", ignore_errors=True)
-    sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-    for dens, px in sizes.items():
-        d = res / f"mipmap-{dens}"
-        d.mkdir(parents=True, exist_ok=True)
-        for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
-            subprocess.run(["convert", str(icon), "-resize", f"{px}x{px}", str(d / name)], check=True)
-
-# 3b. Icône de notification : le « M » en blanc sur fond transparent (Android n'accepte que du monochrome)
-if icon.exists():
-    for dens, px in {"mdpi": 24, "hdpi": 36, "xhdpi": 48, "xxhdpi": 72, "xxxhdpi": 96}.items():
-        d = res / f"drawable-{dens}"
-        d.mkdir(parents=True, exist_ok=True)
-        mask = d / "_mask.png"
-        subprocess.run(["convert", str(icon), "-alpha", "off", "-colorspace", "Gray", "-level", "20%,50%",
-                        "-resize", f"{px}x{px}", str(mask)], check=True)
-        subprocess.run(["convert", "-size", f"{px}x{px}", "xc:white", str(mask), "-alpha", "off",
-                        "-compose", "CopyOpacity", "-composite", str(d / "ic_stat_magi.png")], check=True)
-        mask.unlink()
-
-# 3c. WorkManager (vérification périodique des notifications du bot)
-g = gradle.read_text(encoding="utf-8")
-if "androidx.work:work-runtime" not in g:
-    g = re.sub(r"dependencies\s*\{", 'dependencies {\n    implementation "androidx.work:work-runtime:2.9.1"', g, count=1)
-    gradle.write_text(g, encoding="utf-8")
-
-# 3c-bis. Firebase Cloud Messaging : dépendance + google-services.json (téléchargé depuis la console Firebase).
-# Le modèle Capacitor applique déjà le plugin « google-services » si le fichier est présent dans android/app/.
-g = gradle.read_text(encoding="utf-8")
-if "firebase-messaging" not in g:
-    g = re.sub(r"dependencies\s*\{", 'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.1.2"', g, count=1)
-    gradle.write_text(g, encoding="utf-8")
-gs = root / "google-services.json"
-if gs.exists():
-    shutil.copy(gs, android / "app/google-services.json")
-    print("Firebase : google-services.json copié, notifications FCM activées.")
-else:
-    print("ATTENTION : app/google-services.json introuvable, notifications Firebase désactivées (la vérification périodique reste active).")
-
-# 3d. Signature : clé de production lue dans les variables d'environnement (secrets GitHub, voir app/SIGNATURE.md).
-# La même clé doit servir à chaque construction : sinon Android refuse d'installer l'APK par-dessus l'ancienne version.
-g = gradle.read_text(encoding="utf-8")
-if not os.environ.get("MAGI_KEYSTORE_FILE"):
-    sys.exit("ERREUR : MAGI_KEYSTORE_FILE absente. La clé de signature vient des secrets GitHub (voir app/SIGNATURE.md).")
-if "magiSigning" not in g:
-    block = (
-        "android {\n    // magiSigning\n    signingConfigs {\n        release {\n"
-        '            storeFile file(System.getenv("MAGI_KEYSTORE_FILE"))\n'
-        '            storePassword System.getenv("MAGI_KEYSTORE_PASSWORD")\n'
-        '            keyAlias System.getenv("MAGI_KEY_ALIAS")\n'
-        '            keyPassword System.getenv("MAGI_KEY_PASSWORD")\n'
-        "        }\n    }\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n"
-    )
-    g = re.sub(r"android\s*\{\s*\n", lambda m: block, g, count=1)
-    g, n = re.subn(r"(buildTypes\s*\{\s*release\s*\{)", r"\1\n            signingConfig signingConfigs.release", g, count=1)
-    if n == 0:
-        sys.exit("ERREUR : bloc buildTypes / release introuvable dans app/build.gradle.")
-    gradle.write_text(g, encoding="utf-8")
-print("Signature : clé de production appliquée.")
-
-# 3e. Icônes alternatives (plan Pro) : src/mobile/img/icons/<nom>.png devient un alias de lanceur « .Icon<Nom> ».
-# Sans fichier dans app/icons/, rien n'est ajouté. Le nom doit rester en phase avec MainActivity.setAppIcon.
-ALT_ICONS = ["maki", "bouh", "nuit"]
-icons_dir = root.parent / "src" / "mobile" / "img" / "icons"
-alts = [n for n in ALT_ICONS if (icons_dir / f"{n}.png").exists()]
-if alts:
-    dens_px = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-    for n in alts:
-        for dens, px in dens_px.items():
-            d = res / f"mipmap-{dens}"
-            d.mkdir(parents=True, exist_ok=True)
-            for name in (f"ic_launcher_{n}.png", f"ic_launcher_{n}_round.png"):
-                subprocess.run(["convert", str(icons_dir / f"{n}.png"), "-resize", f"{px}x{px}", str(d / name)], check=True)
-    xml = manifest.read_text(encoding="utf-8")
-    if ".IconDefault" not in xml:
-        def launcher_alias(name, mipmap, enabled):
-            return (
-                f'        <activity-alias android:name=".Icon{name}" android:targetActivity=".MainActivity" '
-                f'android:enabled="{"true" if enabled else "false"}" android:exported="true" '
-                f'android:icon="@mipmap/{mipmap}" android:roundIcon="@mipmap/{mipmap}_round" android:label="@string/app_name">\n'
-                '            <intent-filter>\n'
-                '                <action android:name="android.intent.action.MAIN" />\n'
-                '                <category android:name="android.intent.category.LAUNCHER" />\n'
-                '            </intent-filter>\n'
-                '        </activity-alias>\n'
-            )
-        main = next((m for m in re.finditer(r"<activity\b.*?</activity>", xml, re.S) if 'android:name=".MainActivity"' in m.group(0)), None)
-        if main is None:
-            sys.exit("ERREUR : MainActivity introuvable dans AndroidManifest.xml.")
-        cleaned = re.sub(r"\s*<intent-filter>(?:(?!</intent-filter>).)*?android\.intent\.category\.LAUNCHER(?:(?!</intent-filter>).)*?</intent-filter>", "", main.group(0), flags=re.S)
-        xml = xml[: main.start()] + cleaned + xml[main.end():]
-        aliases = launcher_alias("Default", "ic_launcher", True) + "".join(launcher_alias(n.capitalize(), f"ic_launcher_{n}", False) for n in alts)
-        xml = xml.replace("</application>", aliases + "    </application>", 1)
-        manifest.write_text(xml, encoding="utf-8")
-    print("Icônes alternatives :", ", ".join(alts))
-else:
-    print("Icônes alternatives : aucune (dépose maki.png, bouh.png, nuit.png dans src/mobile/img/icons/).")
-
-# 4. Version
-g = gradle.read_text(encoding="utf-8")
-g = re.sub(r"versionCode\s+\d+", f"versionCode {int(build)}", g, count=1)
-g = re.sub(r'versionName\s+"[^"]*"', f'versionName "1.0.{int(build)}"', g, count=1)
-gradle.write_text(g, encoding="utf-8")
-print("Projet Android prêt.")
+if __name__ == '__main__': prepare(max(1, int(sys.argv[1]) if len(sys.argv)>1 else 1))

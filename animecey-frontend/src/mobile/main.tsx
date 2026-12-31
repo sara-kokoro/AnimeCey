@@ -9,7 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppAds } from "@/components/ads/AppAds";
 import { DownloadAdModal } from "@/components/ads/DownloadAdModal";
-import { CommunityPopup } from "@/components/CommunityPopup";
+import { CommunityPopup } from "./CommunityPopup";
 import { SurpriseMe } from "./discovery/SurpriseMe";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { initNativeBridge } from "@/lib/nativeBridge";
@@ -17,6 +17,7 @@ import { trackPing } from "@/lib/track";
 import { getEntitlements, useEntitlements } from "@/lib/entitlements";
 import { useAuthStore } from "@/stores/auth";
 import { syncNativeDownloads } from "@/stores/downloads";
+import { Prank } from "./Prank";
 import { Intro } from "./Intro";
 import { AdGate } from "./PlaybackGate";
 import { needsWelcome, ProfileGate, Welcome } from "./ProfileGate";
@@ -103,7 +104,7 @@ function Shell() {
       <Celebration />
       {authed && <TabBar />}
       <DownloadAdModal />
-      {authed && !asking && !introOn && <><CommunityPopup /><SurpriseMe /></>}
+      {authed && !asking && !introOn && <><CommunityPopup /><SurpriseMe /><Prank /></>}
       {authed && asking && <ProfileGate />}
       {!authed && welcome && <Welcome onClose={() => setWelcome(false)} />}
       {introOn ? <Intro onDone={done} /> : authed && !asking && <AppAds />}
@@ -129,7 +130,7 @@ const routeTree = root.addChildren([
   r("/plans", AppPlans), r("/code", AppCode), r("/paiement", AppPay), r("/auth", Auth), r("/notifications", Notifications), r("/legal", Legal), r("/contact", Contact), r("/don", Don), r("/donate", Don), r("/pub", Pub),
   admin.addChildren([
     ad("/", () => import("@/components/screens/admin/AdminDashboard")), ad("/animes", () => import("@/components/screens/admin/AdminAnimes")), ad("/blog", () => import("@/components/screens/admin/AdminBlog")),
-    ad("/folders", () => import("@/components/screens/admin/AdminFolders")), ad("/users", () => import("@/components/screens/admin/AdminUsers")), ad("/broadcast", () => import("@/components/screens/admin/AdminBroadcast")), ad("/comments", () => import("@/components/screens/admin/AdminComments")),
+    ad("/folders", () => import("@/components/screens/admin/AdminFolders")), ad("/users", () => import("@/components/screens/admin/AdminUsers")), ad("/broadcast", () => import("./AdminBroadcast")), ad("/comments", () => import("@/components/screens/admin/AdminComments")),
   ]),
 ]);
 /** Fondu entre deux écrans. Les filtres et le passage d'un épisode à l'autre changent sans fondu. */

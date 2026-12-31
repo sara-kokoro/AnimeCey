@@ -45,6 +45,7 @@ def _decode_token(token: str) -> Optional[int]:
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db),
 ) -> User:
@@ -66,10 +67,13 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Utilisateur introuvable",
         )
+    from services.app_sessions import check_device
+    await check_device(db, user, request)
     return user
 
 
 async def get_current_user_optional(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db),
 ) -> Optional[User]:
@@ -79,7 +83,11 @@ async def get_current_user_optional(
     if user_id is None:
         return None
     result = await db.execute(select(User).where(User.id == user_id))
-    return result.scalar_one_or_none()
+    user = result.scalar_one_or_none()
+    if user and request.headers.get("x-device-id"):
+        from services.app_sessions import check_device
+        await check_device(db, user, request)
+    return user
 
 
 async def require_admin(
