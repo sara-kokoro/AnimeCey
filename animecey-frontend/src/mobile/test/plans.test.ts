@@ -15,9 +15,8 @@ describe("méthode de paiement selon le pays", () => {
     expect(methodFor(countryOf("TG")!)).toBe("mobile_money");
     expect(COUNTRIES.filter((c) => c.zone === "afrique" && !/^\+\d{2,3}$/.test(c.dial ?? ""))).toEqual([]);
   });
-  it("Hors des réseaux configurés : PayPal par défaut", () => expect(COUNTRIES.filter((c) => c.zone !== "afrique" && methodFor(c) !== "paypal")).toEqual([]));
+  it("Europe, Asie, Amérique : PayPal uniquement", () => expect(COUNTRIES.filter((c) => c.zone !== "afrique" && methodFor(c) !== "paypal")).toEqual([]));
   it("euros en Europe, dollars en Amérique et en Asie", () => expect(["FR", "US", "JP"].map((c) => currencyFor(countryOf(c)!))).toEqual(["EUR", "USD", "USD"]));
-  it("un pays africain non configuré reste en paiement manuel", () => expect(methodFor(countryOf("DZ")!)).toBe("paypal"));
   it("aucun pays en double", () => expect(new Set(COUNTRIES.map((c) => c.code)).size).toBe(COUNTRIES.length));
 });
 describe("adresse", () => {

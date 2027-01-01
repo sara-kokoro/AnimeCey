@@ -48,20 +48,42 @@ export interface PlanCard {
 }
 
 /** Les icônes d'app ne sont promises que si leurs images sont bien dans l'APK. */
+const hasIcons = ["maki", "bouh", "nuit"].some((n) => artUrl(`icons/${n}`));
+
 export const PLAN_CARDS: PlanCard[] = [
-  { id: "pro", name: "Pro", tagline: "Ton univers, sans publicité.", features: [
-    { icon: "noads", title: "Toutes les publicités retirées", text: "Profite de MagiStream sans interruption publicitaire." },
-    { icon: "icons", title: "3 icônes d’application", text: "Personnalise MagiStream sur ton écran d’accueil." },
-    { icon: "screens", title: "2 sessions simultanées", text: "Deux appareils peuvent regarder en même temps." },
-    { icon: "request", title: "15 demandes par jour", text: "Demande les titres qui manquent au catalogue." },
-  ] },
-  { id: "mage", name: "Mage", tagline: "Tout Pro, avec ta touche de magie.", badge: "Le plus complet", features: [
-    { icon: "crown", title: "Tout le plan Pro", text: "Sans publicités, avec les icônes à débloquer." },
-    { icon: "download", title: "Exporter vers la galerie", text: "Garde tes téléchargements dans ta galerie." },
-    { icon: "theme", title: "Blanc ivoire et Gris", text: "Choisis l’ambiance de ton application." },
-    { icon: "screens", title: "6 sessions simultanées", text: "Jusqu’à six appareils regardent en même temps." },
-    { icon: "request", title: "Demandes illimitées", text: "Demande les titres qui te font envie." },
-  ] },
+  {
+    id: "pro",
+    name: "Pro",
+    tagline: "L'essentiel, sans les interruptions.",
+    features: [
+      { icon: "noads", title: "Plus de pub vidéo", text: "Ni avant tes épisodes, ni avant tes téléchargements, ni en pop-up." },
+      { icon: "download", title: "30 téléchargements par jour", text: "Trois fois plus qu'en gratuit. Le compteur repart à minuit UTC." },
+      { icon: "bolt", title: "Téléchargements plus rapides", text: "Tes épisodes arrivent plus vite dans ta poche." },
+      { icon: "select", title: "Sélection sans limite", text: "Coche toute une saison d'un coup, au lieu de 5 épisodes." },
+      { icon: "screens", title: `${LIMITS.pro.sessions} écrans en même temps`, text: "Toi sur ton téléphone, quelqu'un d'autre sur le sien." },
+      { icon: "profiles", title: `${LIMITS.pro.profiles} profils`, text: "Chacun son nom et sa photo." },
+      { icon: "resume", title: "Reprise au bon moment", text: "Un épisode téléchargé repart 5 secondes avant ton arrêt." },
+      { icon: "request", title: `${LIMITS.pro.requestsPerDay} demandes de titres par jour`, text: "Il manque un film ou un animé ? Demande-le." },
+      ...(hasIcons ? [{ icon: "icons" as const, title: "Icônes d'app à débloquer", text: "Change l'icône de MagiStream sur ton écran d'accueil." }] : []),
+    ],
+    note: "Les annonces de nos partenaires restent affichées dans certaines pages.",
+  },
+  {
+    id: "mage",
+    name: "Mage",
+    tagline: "Tout Pro, et plus aucune limite.",
+    badge: "Le plus complet",
+    features: [
+      { icon: "crown", title: "Tout le plan Pro", text: "Chaque avantage de Pro est inclus." },
+      { icon: "noads", title: "Zéro pub, partout", text: "Même les annonces de nos partenaires disparaissent." },
+      { icon: "infinity", title: "Téléchargements illimités", text: "Aucun compteur, aucun jour à attendre." },
+      { icon: "bolt", title: "Vitesse maximale", text: "Le téléchargement le plus rapide de l'app." },
+      { icon: "screens", title: `${LIMITS.mage.sessions} écrans en même temps`, text: "Toute la maison regarde, personne n'est déconnecté." },
+      { icon: "profiles", title: `${LIMITS.mage.profiles} profils`, text: "Un espace pour chaque membre de la famille." },
+      { icon: "theme", title: "Thèmes Ivoire et Gris", text: "Change l'ambiance de toute l'app." },
+      { icon: "request", title: "Demandes de titres illimitées", text: "Demande tout ce qui te passe par la tête." },
+    ],
+  },
 ];
 
 /** Ouvre un lien https dans le navigateur du téléphone. */

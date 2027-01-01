@@ -30,8 +30,7 @@ export const COUNTRIES: Country[] = [
 ];
 export const countryOf = (code: string) => COUNTRIES.find((c) => c.code === code);
 
-export type PayMethod = "mobile_money" | "paypal" | "crypto";
-export const MOBILE_COUNTRIES = new Set("TG BJ BF CI ML NE CM CG GA GH GN KE NG UG CD SN SL TZ RW TD".split(" "));
-export const methodFor = (c: Country): PayMethod => (MOBILE_COUNTRIES.has(c.code) ? "mobile_money" : "paypal");
+export type PayMethod = "mobile_money" | "paypal";
+export const methodFor = (c: Country): PayMethod => (c.zone === "afrique" ? "mobile_money" : "paypal");
 /** Europe en euros, le reste du monde (hors Afrique) en dollars. */
-export const currencyFor = (c: Country): "XOF" | "EUR" | "USD" => (MOBILE_COUNTRIES.has(c.code) ? "XOF" : c.zone === "europe" || ["GF", "GP", "MQ", "RE", "YT"].includes(c.code) ? "EUR" : "USD");
+export const currencyFor = (c: Country): "XOF" | "EUR" | "USD" => (c.zone === "afrique" ? "XOF" : c.zone === "europe" || ["GF", "GP", "MQ", "RE", "YT"].includes(c.code) ? "EUR" : "USD");

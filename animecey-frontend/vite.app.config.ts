@@ -30,7 +30,7 @@ const avatarFiles = ["anime", "cartoon", "film"].flatMap((dir) => {
 });
 
 export default defineConfig({
-  define: { "import.meta.env.VITE_API_URL": JSON.stringify(process.env.VITE_API_URL?.trim() || "https://legal-marilin-vianney-001f1b1c.koyeb.app/api"), __MAGI_AVATARS__: JSON.stringify(avatarFiles) },
+  define: { __MAGI_AVATARS__: JSON.stringify(avatarFiles) },
   root: here("./mobile"),
   publicDir: here("./public"),
   envDir: here("."),
@@ -39,7 +39,6 @@ export default defineConfig({
   css: { postcss: { plugins: [] } },
   resolve: {
     alias: [
-      { find: "@/lib/entitlements", replacement: here("./src/mobile/lib/entitlements.ts") },
       { find: "@/components/player/ServCeyPlayer", replacement: here("./src/mobile/player/ServCeyPlayer.tsx") },
       { find: "@/stores/downloads", replacement: here("./src/mobile/stores/downloads.ts") },
       { find: "@/components/layout/Navbar", replacement: here("./src/mobile/AppBar.tsx") },

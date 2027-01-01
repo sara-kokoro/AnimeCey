@@ -33,8 +33,6 @@ jobs:
           java-version: 21
 
       - name: Construire l'application (toute l'interface est embarquée dans l'APK)
-        env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
           cd "$APP_DIR/.."
           npm install --no-audit --no-fund --legacy-peer-deps --ignore-scripts
@@ -83,10 +81,11 @@ jobs:
             exit 1
           fi
           WANT=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[0]['target']['sha256_cert_fingerprints'][0].upper())" "$APP_DIR/../public/.well-known/assetlinks.json" 2>/dev/null || true)
+          echo "Empreinte de la clé des secrets : $FP"
           if [ -n "$WANT" ] && [ "$FP" = "$WANT" ]; then
             echo "C'est bien l'ancienne signature de l'application : les mises à jour s'installeront par-dessus."
           elif [ -n "$WANT" ]; then
-            echo "::warning::La signature ne correspond pas à la version existante ; vérifie la clé avant publication."
+            echo "::warning::L'empreinte de la clé ($FP) ne correspond pas à celle de public/.well-known/assetlinks.json ($WANT). Si c'est bien ta clé actuelle, mets à jour assetlinks.json ; sinon les téléphones refuseront la mise à jour."
           fi
           {
             echo "MAGI_KEYSTORE_FILE=$RUNNER_TEMP/magi-release.jks"
@@ -100,7 +99,6 @@ jobs:
           cd "$APP_DIR"
           npm install
           npx cap add android
-          python3 -m pip install Pillow
           python3 scripts/prepare-android.py "${{ github.run_number }}"
           npx cap sync android
 

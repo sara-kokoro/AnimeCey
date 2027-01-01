@@ -63,8 +63,6 @@ const PaypalArt = () => (
 );
 
 type Stage = "form" | "waiting" | "manual";
-type Catalog = { countries: Record<string, { saspay: string[]; mf: string[] }>; crypto: string[] };
-type Checkout = { reference: string; status: string; pay_url?: string; instructions?: string; bank_transfer?: Record<string, unknown>; details?: { receiver_email?: string; instructions?: string }; contact?: { whatsapp: string; telegram: string; email: string } };
 
 export default function AppPay() {
   const nav = useNavigate();
@@ -80,56 +78,45 @@ export default function AppPay() {
   const [stage, setStage] = useState<Stage>("form");
   const [link, setLink] = useState("");
   const [receipt, setReceipt] = useState(false);
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [methodChoice, setMethodChoice] = useState<PayMethod | null>(null);
-  const [operator, setOperator] = useState("");
-  const [cryptoAsset, setCryptoAsset] = useState("BTC");
-  const [order, setOrder] = useState<Checkout | null>(null);
-  useEffect(() => { api.get<Catalog>("/plans/catalog").then(({ data }) => setCatalog(data)).catch((e) => setError(getApiError(e, "Impossible de charger les moyens de paiement."))); }, []);
 
   useEffect(() => { if (!isPaidPlan(plan)) nav("/plans", { replace: true }); }, [plan, nav]);
+  // Pendant l'attente, on relit le compte : dès que le plan est actif, les félicitations s'ouvrent toutes seules.
   useEffect(() => {
-    if (stage !== "waiting" || !order?.reference) return;
-    const check = async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const { data } = await api.get<{status: string}>(`/plans/orders/${encodeURIComponent(order.reference)}`);
-        if (data.status === "paid") { await refreshPlan(); nav("/profile", { replace: true }); }
-        else if (data.status === "failed") { setStage("form"); setError("Le paiement n'a pas été confirmé. Choisis un autre moyen ou réessaie."); }
-      } catch { /* connexion temporairement indisponible : on conserve la référence */ }
-    };
-    void check();
-    const t = window.setInterval(() => void check(), 5000);
+    if (stage !== "waiting") return;
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") void refreshPlan().catch(() => undefined); }, 5000);
     return () => window.clearInterval(t);
-  }, [stage, order?.reference, nav]);
+  }, [stage]);
   if (!isPaidPlan(plan)) return null;
 
   const card = PLAN_CARDS.find((c) => c.id === plan)!;
-  const networks = country && catalog ? [...new Set([...(catalog.countries[country.code]?.saspay ?? []), ...(catalog.countries[country.code]?.mf ?? [])])] : [];
-  const method: PayMethod | null = country ? (methodChoice ?? (networks.length ? "mobile_money" : "paypal")) : null;
+  const method: PayMethod | null = country ? methodFor(country) : null;
   const currency = country ? currencyFor(country) : "XOF";
   const price = priceLabel(plan, months, currency);
   const digits = phone.replace(/\D/g, "");
-  const ready = !!country && !!catalog && (method === "paypal" || method === "crypto" || (!!operator && digits.length >= 7 && digits.length <= 12));
+  const ready = !!country && (method === "paypal" || (digits.length >= 7 && digits.length <= 12));
 
-  const pick = (c: Country) => { setCountry(c); setMethodChoice(null); setOperator(""); setOrder(null); setError(""); try { localStorage.setItem(KEY, c.code); } catch { /* sans effet */ } };
+  const pick = (c: Country) => { setCountry(c); setError(""); try { localStorage.setItem(KEY, c.code); } catch { /* sans effet */ } };
   const open = (url: string, manualReceipt = false) => { setLink(url); setReceipt(manualReceipt); setStage("waiting"); openExternal(url); };
 
   const pay = async () => {
     if (!ready || busy || !country || !method) return;
     setBusy(true);
     setError("");
+    // PayPal.me : utilisé quand le serveur ne crée pas lui-même le paiement PayPal.
+    const paypalMe = method === "paypal" && PAYMENT.paypalMe ? `https://www.paypal.com/paypalme/${encodeURIComponent(PAYMENT.paypalMe)}/${worldPrice(plan, months)}${currency}` : "";
     try {
-      const { data } = await api.post<Checkout>("/plans/checkout", { plan, months, method, country: country.code, currency, ...(method === "mobile_money" ? { operator, phone: `${country.dial}${digits}` } : {}), ...(method === "crypto" ? { crypto: cryptoAsset } : {}) });
-      setOrder(data);
-      if (method === "mobile_money") {
-        setReceipt(false); setLink(data.pay_url ?? ""); setStage("waiting");
-        if (data.pay_url) openExternal(data.pay_url);
-      } else {
-        setReceipt(true); setStage("manual");
-      }
+      const { data } = await api.post<{ pay_url?: string }>("/plans/checkout", { plan, months, method, country: country.code, currency, ...(method === "mobile_money" ? { phone: `${country.dial}${digits}` } : {}) });
+      const isPaypal = (() => { try { return /(^|\.)paypal\.com$/.test(new URL(data.pay_url ?? "").hostname); } catch { return false; } })();
+      // Un pays PayPal ne doit jamais atterrir sur une page Mobile Money.
+      if (data.pay_url && (method === "mobile_money" || isPaypal)) open(data.pay_url);
+      else if (paypalMe) open(paypalMe, true);
+      else setStage("manual");
     } catch (e) {
-      setError(getApiError(e, "Le paiement n'a pas pu démarrer. Vérifie ta connexion et réessaie."));
+      const res = (e as { response?: { status?: number } }).response;
+      if (!res) setError("Pas de réseau. Vérifie ta connexion puis réessaie.");
+      else if (paypalMe) open(paypalMe, true);
+      else if ([404, 405, 422, 501].includes(res.status ?? 0)) setStage("manual");
+      else setError(getApiError(e, "Le paiement n'a pas pu démarrer. Réessaie dans un instant."));
     } finally { setBusy(false); }
   };
 
@@ -154,18 +141,15 @@ export default function AppPay() {
               <button onClick={() => setSheet(true)} className={`mt-5 w-full h-[68px] rounded-[22px] bg-surface border px-5 flex items-center gap-4 text-left active:scale-[.98] transition-transform ${country ? "border-border" : "border-primary"}`}>
                 <span className="text-[30px] leading-none">{country ? flag(country.code) : "🌍"}</span><span className="flex-1 min-w-0 truncate font-extrabold text-[17px]">{country?.name ?? "Choisir mon pays"}</span><ChevronDown className="w-5 h-5 text-primary" />
               </button>
-              {country && catalog && <div className="mt-4 grid grid-cols-3 gap-2" aria-label="Moyen de paiement">{([...(networks.length ? ["mobile_money"] : []), "paypal", "crypto"] as PayMethod[]).map((m) => <button key={m} onClick={() => { setMethodChoice(m); setError(""); }} aria-pressed={method === m} className={`min-h-12 rounded-2xl border text-sm font-bold ${method === m ? "border-primary bg-primary/15" : "border-border"}`}>{m === "mobile_money" ? "Mobile Money" : m === "paypal" ? "PayPal" : "Crypto"}</button>)}</div>}
-              {method === "crypto" && <label className="mt-4 block font-bold">Actif<select className="mt-2 w-full h-14 rounded-2xl bg-surface px-4" value={cryptoAsset} onChange={(e) => setCryptoAsset(e.target.value)}>{catalog?.crypto.map((c) => <option key={c}>{c}</option>)}</select></label>}
               <AnimatePresence mode="popLayout" initial={false}>
                 {method && country && (
                   <motion.section key={method} layout initial={{ opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={spring} className="mt-4 rounded-[26px] bg-surface border border-border p-5">
                     <div className="flex items-center gap-4">
                       {method === "mobile_money" ? <PhoneArt /> : <PaypalArt />}
-                      <div className="min-w-0"><h2 className="font-display font-black text-[21px] leading-tight">{method === "mobile_money" ? "Paiement via Mobile Money" : method === "crypto" ? "Cryptomonnaie · manuel" : "PayPal · manuel"}</h2><p className="mt-1 text-[14px] leading-snug text-muted-foreground">{method === "mobile_money" ? "Tu valides ensuite sur ton téléphone." : "Avec ton compte PayPal, dans ton navigateur."}</p></div>
+                      <div className="min-w-0"><h2 className="font-display font-black text-[21px] leading-tight">{method === "mobile_money" ? "Paiement via Mobile Money" : "Paiement par PayPal"}</h2><p className="mt-1 text-[14px] leading-snug text-muted-foreground">{method === "mobile_money" ? "Tu valides ensuite sur ton téléphone." : "Avec ton compte PayPal, dans ton navigateur."}</p></div>
                     </div>
                     {method === "mobile_money" && (
                       <div className="mt-5">
-                        <label className="block mb-4 text-[14px] font-bold">Ton opérateur<select value={operator} onChange={(e) => setOperator(e.target.value)} className="mt-2 w-full h-14 rounded-2xl bg-background border border-border px-4"><option value="">Choisir un réseau</option>{networks.map((n) => <option key={n}>{n}</option>)}</select></label>
                         <label htmlFor="pay-phone" className="text-[14px] font-bold">Ton numéro Mobile Money</label>
                         <div className="mt-2 h-16 flex items-center rounded-[20px] bg-background border-2 border-border focus-within:border-primary transition-colors">
                           <span className="pl-5 pr-3 font-display font-black text-[19px] text-primary tabular-nums">{country.dial}</span>
@@ -186,18 +170,14 @@ export default function AppPay() {
               <div className="relative mx-auto w-32 h-32 grid place-items-center" aria-hidden="true">{[0, 1, 2].map((i) => <motion.span key={i} className="absolute inset-0 rounded-full border-2 border-primary" initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 1.15, opacity: 0 }} transition={{ duration: 2.4, repeat: Infinity, delay: i * 0.8, ease: "easeOut" }} />)}{method === "paypal" ? <PaypalArt /> : <PhoneArt />}</div>
               <h1 className="mt-6 font-display font-black text-[30px] leading-tight tracking-[-1px]" role="status">{receipt ? "Paie, puis récupère ton code." : "On attend ton paiement."}</h1>
               <p className="mt-3 text-[16px] leading-relaxed text-foreground/80">{receipt ? "Envoie ton reçu PayPal à l'équipe : elle te donne le code qui active ton plan." : "Dès qu'il est confirmé, ton plan s'active ici tout seul."}</p>
-              {order?.reference && <p className="mt-3 text-sm font-bold">Référence : {order.reference}</p>}
-              {order?.bank_transfer && <div className="mt-4 rounded-2xl bg-surface p-4 text-left"><p className="font-bold">Virement bancaire · compte dédié à cette commande</p>{Object.entries(order.bank_transfer).map(([key,value]) => <p key={key} className="mt-2 text-sm break-all">{key} : {String(value)}</p>)}</div>}
-              <div className="mt-7 space-y-2">{receipt && telegram}{link && <button onClick={() => openExternal(link)} className={receipt ? "w-full h-13 rounded-2xl border border-foreground/30 font-extrabold" : cta}>Rouvrir la page de paiement</button>}{receipt && <button onClick={() => nav("/code")} className="w-full h-12 font-bold">J'ai mon code</button>}<button onClick={() => setStage("form")} className="w-full h-12 font-bold text-foreground/75">Modifier mes informations</button></div>
+              <div className="mt-7 space-y-2">{receipt && telegram}<button onClick={() => openExternal(link)} className={receipt ? "w-full h-13 rounded-2xl border border-foreground/30 font-extrabold" : cta}>Rouvrir la page de paiement</button>{receipt && <button onClick={() => nav("/code")} className="w-full h-12 font-bold">J'ai mon code</button>}<button onClick={() => setStage("form")} className="w-full h-12 font-bold text-foreground/75">Modifier mes informations</button></div>
             </motion.div>
           )}
           {stage === "manual" && (
             <motion.div key="manual" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="pt-10">
-              <h1 className="font-display font-black text-[30px] leading-tight">{method === "crypto" ? "Ton paiement crypto, avec l’équipe." : "Ton paiement PayPal, avec l’équipe."}</h1>
-              <p className="mt-3 text-[16px] leading-relaxed">{order?.details?.instructions ?? "Contacte l’équipe avec ta référence avant d’envoyer les fonds. Après vérification, elle te transmet ton code."}</p>
-              {order?.reference && <p className="mt-4 font-bold">Référence : {order.reference}</p>}
-              {method === "paypal" && order?.details?.receiver_email && <p className="mt-3 break-all font-bold">Destinataire PayPal : {order.details.receiver_email}</p>}
-              <div className="mt-7 space-y-2">{telegram}{order?.contact?.whatsapp && <button className={cta} onClick={() => openExternal(order.contact!.whatsapp)}>Contacter sur WhatsApp</button>}{order?.contact?.email && <a className={cta} href={`mailto:${order.contact.email}?subject=${encodeURIComponent("Paiement MagiStream " + order.reference)}`}>Contacter par email</a>}<button onClick={() => nav("/code")} className="w-full h-13 rounded-2xl border border-foreground/30 font-extrabold">J’ai mon code</button><button onClick={() => setStage("form")} className="w-full h-12 font-bold">Changer de moyen de paiement</button></div>
+              <h1 className="font-display font-black text-[30px] leading-tight tracking-[-1px]">Le paiement {method === "paypal" ? "PayPal" : "Mobile Money"} n'est pas encore ouvert ici.</h1>
+              <p className="mt-3 text-[16px] leading-relaxed text-foreground/80">Rien n'a été débité. L'équipe peut te vendre un code pour le plan {card.name} : tu le saisis et il s'active aussitôt.</p>
+              <div className="mt-7 space-y-2">{telegram}<button onClick={() => nav("/code")} className="w-full h-13 rounded-2xl border border-foreground/30 font-extrabold">J'ai mon code</button><button onClick={() => setStage("form")} className="w-full h-12 font-bold text-foreground/75">Revenir au paiement</button></div>
             </motion.div>
           )}
         </AnimatePresence>

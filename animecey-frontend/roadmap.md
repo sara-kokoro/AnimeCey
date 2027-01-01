@@ -1,3 +1,9 @@
-# Livraison MagiStream 2027
-Lot livré : connexion Koyeb, paiements, profils, règles sessions et demandes, logo app, communauté 48 h, Bouh contextuel, intro verticale et variantes paysage.
-Voir LIVRAISON-2027.md pour les contrôles et les éléments restant hors du lot.
+# 2027 redesign
+- [x] Inspect and import existing frontend, preserving API and native sources.
+- [x] Refresh blog, catalogue and image-led genres.
+- [x] Replace navigation entries and add settings hub.
+- [x] Add surprise discovery using existing favorites/watchlist APIs.
+- [x] Restyle community as bottom sheet with supplied logo.
+- [x] Verify redesigned screens, 34 tests and production compilation.
+- [ ] Full account writes, final playback and extended search check remain unverified; further work needs available credits.
+- [ ] Live authentication, playback and Android distribution verification require the owner's existing services/device.

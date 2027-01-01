@@ -194,7 +194,7 @@ export default function AppWatch() {
             )}
           </PrerollGate>
         )}
-        {noSource && <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-4 text-white text-center px-8"><p className="font-bold">{(anime as (typeof anime & { playable?: boolean }))?.playable === false ? "Ce titre n'est pas diffusé sur MagiStream." : "Ce serveur ne répond pas."}</p>{options.length > 1 ? <button onClick={() => setSheet(true)} className="h-11 px-5 rounded-full bg-primary text-primary-foreground font-extrabold">Changer de serveur</button> : <button onClick={() => void stream.refetch()} className="h-11 px-5 rounded-full bg-primary text-primary-foreground font-extrabold">Réessayer</button>}</div>}
+        {noSource && <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-4 text-white text-center px-8"><p className="font-bold">{anime?.playable === false ? "Ce titre n'est pas diffusé sur MagiStream." : "Ce serveur ne répond pas."}</p>{options.length > 1 ? <button onClick={() => setSheet(true)} className="h-11 px-5 rounded-full bg-primary text-primary-foreground font-extrabold">Changer de serveur</button> : <button onClick={() => void stream.refetch()} className="h-11 px-5 rounded-full bg-primary text-primary-foreground font-extrabold">Réessayer</button>}</div>}
       </Stage>
 
       <main className="px-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom,0px) + 120px)" }}>
