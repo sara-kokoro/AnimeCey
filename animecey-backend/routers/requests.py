@@ -8,15 +8,15 @@ from typing import Deque, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from datetime import datetime, timezone
-from sqlalchemy import select, func
-from models_app import AppRequestUsage
-from services.app_policy import effective_plan, request_allowed, REQUESTS
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import get_current_user_optional
 from database import get_db
 from models import User
-from services import media_requests
+from models_requests import RequestSubscriber
+from services import media_requests, plans
 
 router = APIRouter()
 
@@ -54,21 +54,28 @@ async def make_request(
 ):
     if body.channel == "whatsapp":
         raise HTTPException(400, "WhatsApp arrive bientôt.")
-    if request.headers.get("x-device-id"):
-        if not user: raise HTTPException(401, "Connecte-toi pour faire une demande")
-        await db.execute(select(User.id).where(User.id == user.id).with_for_update())
-        day = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        used = (await db.execute(select(func.count()).select_from(AppRequestUsage).where(AppRequestUsage.user_id == user.id, AppRequestUsage.created_at >= day))).scalar_one()
-        plan = effective_plan(user)
-        if not request_allowed(plan, used): raise HTTPException(429, f"Limite atteinte : {REQUESTS[plan]} demandes par jour")
-        db.add(AppRequestUsage(user_id=user.id))
-        # La création de demande valide cette transaction ; une erreur annule aussi le compteur.
-    else:
-        now = time.monotonic()
-        q = _hits[_ip(request)]
-        while q and q[0] < now - 3600: q.popleft()
-        if len(q) >= _MAX_PER_HOUR: raise HTTPException(429, "Trop de demandes pour le moment, réessaie plus tard.")
-        q.append(now)
+    # Limite du plan (App) : 5 demandes par jour en Gratuit, 15 en Pro, sans limite en Mage. Le jour change à minuit UTC.
+    if user is not None:
+        per_day = plans.user_limits(user).requests_per_day
+        if per_day is not None:
+            midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+            used = (
+                await db.execute(
+                    select(func.count()).select_from(RequestSubscriber).where(
+                        RequestSubscriber.user_id == user.id, RequestSubscriber.created_at >= midnight
+                    )
+                )
+            ).scalar_one()
+            if used >= per_day:
+                more = "Le plan Pro en permet 15 par jour, et le Mage n'a aucune limite." if plans.user_plan(user) == "free" else "Le plan Mage n'a aucune limite."
+                raise HTTPException(429, f"Tu as fait tes {per_day} demandes du jour. {more}")
+    now = time.monotonic()
+    q = _hits[_ip(request)]
+    while q and q[0] < now - 3600:
+        q.popleft()
+    if len(q) >= _MAX_PER_HOUR:
+        raise HTTPException(429, "Trop de demandes pour le moment, réessaie plus tard.")
+    q.append(now)
     try:
         return await media_requests.create_request(
             db, body.tmdb_id, body.media_type, body.channel, body.contact, user.id if user else None

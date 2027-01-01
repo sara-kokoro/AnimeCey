@@ -7,7 +7,8 @@ le délai n'est pas écoulé, donc appeler directement l'adresse du fichier ne p
 Un ticket vaut pour un seul téléchargement (le compteur ne le compte qu'une fois, ce qui permet de
 reprendre un téléchargement interrompu) et expire après 2 h.
 
-Variables d'environnement : DOWNLOAD_DAILY_LIMIT (défaut 5 par 24 h), DOWNLOAD_WAIT_SECONDS (défaut 8).
+Variables d'environnement : DOWNLOAD_DAILY_LIMIT (limite du plan Gratuit, défaut 10 par jour), DOWNLOAD_WAIT_SECONDS (défaut 8).
+Les plans Pro et Mage ont d'autres limites et pas de pub : voir services/plans.py (l'attente est écrite dans le ticket).
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-DAILY_LIMIT = _env_int("DOWNLOAD_DAILY_LIMIT", 5)
+DAILY_LIMIT = _env_int("DOWNLOAD_DAILY_LIMIT", 10)  # plan Gratuit (comme dans l'App)
 WAIT_SECONDS = _env_int("DOWNLOAD_WAIT_SECONDS", 8)
 TICKET_TTL = 2 * 3600
 
@@ -47,14 +48,17 @@ class Ticket:
     episode_id: int
     issued_at: int
     jti: str
+    wait: int = 8
 
 
 def _sig(payload: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), f"dl:{payload}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def make_ticket(user_id: int, episode_id: int) -> str:
-    payload = f"{user_id}.{episode_id}.{int(time.time())}.{secrets.token_hex(8)}"
+def make_ticket(user_id: int, episode_id: int, wait: int | None = None) -> str:
+    """`wait` : secondes à attendre avant le fichier (0 pour les plans sans pub). Écrit dans le ticket, donc non falsifiable."""
+    wait = WAIT_SECONDS if wait is None else max(0, int(wait))
+    payload = f"{user_id}.{episode_id}.{int(time.time())}.{wait}.{secrets.token_hex(8)}"
     return f"{payload}.{_sig(payload)}"
 
 
@@ -65,8 +69,14 @@ def check_ticket(ticket: str | None, episode_id: int) -> Ticket:
     if not payload or not hmac.compare_digest(sig, _sig(payload)):
         raise TicketError("Ticket invalide.")
     try:
-        user_s, ep_s, iat_s, jti = payload.split(".")
-        t = Ticket(int(user_s), int(ep_s), int(iat_s), jti)
+        parts = payload.split(".")
+        if len(parts) == 4:  # ticket d'avant les plans : l'attente par défaut
+            user_s, ep_s, iat_s, jti = parts
+            wait = WAIT_SECONDS
+        else:
+            user_s, ep_s, iat_s, wait_s, jti = parts
+            wait = int(wait_s)
+        t = Ticket(int(user_s), int(ep_s), int(iat_s), jti, wait)
     except ValueError:
         raise TicketError("Ticket invalide.")
     if t.episode_id != episode_id:
@@ -74,7 +84,7 @@ def check_ticket(ticket: str | None, episode_id: int) -> Ticket:
     now = time.time()
     if now > t.issued_at + TICKET_TTL:
         raise TicketError("Ticket expiré : relance le téléchargement.")
-    if now + 1 < t.issued_at + WAIT_SECONDS:
+    if now + 1 < t.issued_at + t.wait:
         raise TicketError("Patiente encore quelques secondes avant de télécharger.")
     return t
 

@@ -17,13 +17,13 @@ def _csv_to_int_list(raw: str) -> List[int]:
 
 class _Settings:
     # Database
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "")
-
-    # Seul ce compte peut ajouter un titre (utilisé par auth.can_add_anime)
-    ADD_ANIME_EMAIL: str = os.getenv("ADD_ANIME_EMAIL", "admin@animecey.app")
+    DATABASE_URL: str = os.getenv("DATABASE_URL", "postgresql+asyncpg://neondb_owner:npg_PA2ZHWcl7SUe@ep-sweet-water-anqfx5fa.c-6.us-east-1.aws.neon.tech/neondb?ssl=require")
 
     # JWT
-    SECRET_KEY: str = os.getenv("SECRET_KEY", "")
+    SECRET_KEY: str = os.getenv(
+        "SECRET_KEY",
+        "IHUbWjz5614iPbdrHVbCnnO8mbSJzgOrwBJ4FjbgZYQm0UizUmi8OKvbExVxW3n5zi61U8Dc8b3FJhhq+PKwfQ==",
+    )
     ALGORITHM: str = os.getenv("ALGORITHM", "HS256")
     # Bouton « Télécharger » du site pour TOUS les épisodes (mettre DOWNLOADS_FOR_ALL=false pour revenir au réglage /dl par titre)
     DOWNLOADS_FOR_ALL: bool = os.getenv("DOWNLOADS_FOR_ALL", "true").strip().lower() in ("1", "true", "yes", "on")
@@ -33,8 +33,8 @@ class _Settings:
 
     # Telegram Bot
     TELEGRAM_API_ID: int = int(os.getenv("TELEGRAM_API_ID", "37641587"))
-    TELEGRAM_API_HASH: str = os.getenv("TELEGRAM_API_HASH", "")
-    TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    TELEGRAM_API_HASH: str = os.getenv("TELEGRAM_API_HASH", "9bce1167e828939f39452795e56202a9")
+    TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "8732815098:AAGwppoI115Z7Y7p5McnW2BN-LanwJpvsOY")
     TELEGRAM_CHANNEL_ID: int = int(os.getenv("TELEGRAM_CHANNEL_ID", "-1003340962000"))
     # access_hash du canal (voir bot/channel_peer.py) : évite CHANNEL_INVALID après un redémarrage
     TELEGRAM_CHANNEL_ACCESS_HASH: str = os.getenv("TELEGRAM_CHANNEL_ACCESS_HASH", "")
@@ -50,11 +50,11 @@ class _Settings:
     ).strip("\"'")
 
     # Byse.sx
-    BYSE_API_KEY: str = os.getenv("BYSE_API_KEY", "")
+    BYSE_API_KEY: str = os.getenv("BYSE_API_KEY", "109610faqw0934hma3ggqz")
     BYSE_BASE_URL: str = os.getenv("BYSE_BASE_URL", "https://api.byse.sx/")
 
     # TMDB
-    TMDB_API_KEY: str = os.getenv("TMDB_API_KEY", "")
+    TMDB_API_KEY: str = os.getenv("TMDB_API_KEY", "f2bed62b5977bce26540055276d0046c")
     TMDB_BASE_URL: str = os.getenv(
         "TMDB_BASE_URL", "https://api.themoviedb.org/3"
     )
@@ -66,13 +66,45 @@ class _Settings:
 
     # Web Push VAPID
     VAPID_PUBLIC_KEY: str = os.getenv("VAPID_PUBLIC_KEY", "BI2pC9_yPeTU11_q-Cw-FNpxt2sXxGaTDHkAfqLhWuWVyweOrAlySohMPN492MlyI-3L41hp8W1w0Lgw3AHcNOI")
-    VAPID_PRIVATE_KEY: str = os.getenv("VAPID_PRIVATE_KEY", "")
+    VAPID_PRIVATE_KEY: str = os.getenv("VAPID_PRIVATE_KEY", "5snml5V9vp7jJNCC7oUivHz4mnA3G2PFphwla4LmEsw")
     VAPID_CLAIMS_EMAIL: str = os.getenv(
         "VAPID_CLAIMS_EMAIL", "admin@jessicanime.vercel.app"
     )
 
     # Adresse publique du site (liens dans les signalements et les messages aux demandeurs)
     SITE_URL: str = os.getenv("SITE_URL", "https://magi-stream.online").rstrip("/")
+
+    # Plans payants de l'App (Pro / Mage). Tout est facultatif : sans ces variables, la commande est quand même
+    # enregistrée et l'admin la valide dans le bot (/planvalider).
+    #   PLAN_PAY_URL_TEMPLATE : page de paiement Mobile Money, avec {ref} {amount} {currency} {phone} {plan} {months} {email}
+    #   PLAN_WEBHOOK_SECRET   : secret que ton service de paiement envoie à POST /api/plans/webhook
+    #   PAYPAL_ME             : ton nom PayPal.me (paypal.me/magistream -> « magistream »)
+    PLAN_PAY_URL_TEMPLATE: str = os.getenv("PLAN_PAY_URL_TEMPLATE", "").strip()
+    PLAN_WEBHOOK_SECRET: str = os.getenv("PLAN_WEBHOOK_SECRET", "").strip()
+    PAYPAL_ME: str = os.getenv("PAYPAL_ME", "").strip().strip("/")
+    # Paiements automatiques Mobile Money : SasPay (SoftPay) d'abord, MoneyFusion si le réseau est indisponible.
+    # Adresse de l'API SasPay : https://api.saspay.me/api/v1 (test : https://sandbox-api.saspay.me/api/v1)
+    SASPAY_API_URL: str = (os.getenv("SASPAY_API_URL", "").strip() or "https://api.saspay.me/api/v1").rstrip("/")
+    SASPAY_WEBHOOK_SECRET: str = os.getenv("SASPAY_WEBHOOK_SECRET", "").strip()  # « whsec_… » (tableau de bord SasPay)
+    # JSON : FCFA pour 1 unité de la monnaie locale, ex. {"GHS":55,"NGN":0.4,"KES":4.4}. Sans taux, ce pays passe en manuel.
+    PAY_RATES: str = os.getenv("PAY_RATES", "").strip()
+    # JSON : corrige un code réseau SasPay, ex. {"TG:mixx":"mixx_tg"} (par défaut : réseau_pays, ex. mtn_bj)
+    SASPAY_NETWORK_MAP: str = os.getenv("SASPAY_NETWORK_MAP", "").strip()
+    # Madagascar : transfert international vers un numéro congolais, activé à la main
+    MG_PAY_NUMBER: str = os.getenv("MG_PAY_NUMBER", "").strip()
+    MG_PAY_NAME: str = os.getenv("MG_PAY_NAME", "").strip()
+    MG_PAY_NETWORK: str = os.getenv("MG_PAY_NETWORK", "").strip()
+    SASPAY_API_KEY: str = os.getenv("SASPAY_API_KEY", "").strip()
+    MONEYFUSION_API_URL: str = os.getenv("MONEYFUSION_API_URL", "").strip()  # l'URL « API » de ton espace MoneyFusion
+    MONEYFUSION_COUNTRIES: str = os.getenv("MONEYFUSION_COUNTRIES", "CI,SN,BJ,TG,BF,ML,NE,GN,TD")
+    PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")  # adresse publique de ce serveur (webhooks)
+    # Paiements manuels (PayPal, crypto) : où l'utilisateur t'écrit avec sa capture d'écran
+    PAYPAL_EMAIL: str = os.getenv("PAYPAL_EMAIL", "").strip()
+    PAY_CONTACT_TELEGRAM: str = os.getenv("PAY_CONTACT_TELEGRAM", "https://t.me/zgatez").strip()
+    PAY_CONTACT_WHATSAPP: str = os.getenv("PAY_CONTACT_WHATSAPP", "").strip()
+    PAY_CONTACT_EMAIL: str = os.getenv("PAY_CONTACT_EMAIL", "").strip()
+    # Films et séries : métadonnées IMDb via OMDb (omdbapi.com). Sans clé, TMDB reste la source.
+    OMDB_API_KEY: str = os.getenv("OMDB_API_KEY", "").strip()
 
     # Cloudflare R2 : stockage des vignettes d'épisodes. Facultatif : sans ces variables, rien ne change.
     R2_ACCESS_KEY_ID: str = os.getenv("R2_ACCESS_KEY_ID", "")
@@ -116,17 +148,5 @@ class _Settings:
     # Debug — false by default in production
     DEBUG: bool = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes")
 
-    # Paiements : valeurs privées uniquement dans les variables Koyeb.
-    SASPAY_API_KEY: str = os.getenv("SASPAY_API_KEY", "")
-    SASPAY_BASE_URL: str = os.getenv("SASPAY_BASE_URL", "https://api.saspay.me/api/v1").rstrip("/")
-    MONEYFUSION_API_URL: str = os.getenv("MONEYFUSION_API_URL", "")
-    MONEYFUSION_FALLBACK_NETWORKS_JSON: str = os.getenv("MONEYFUSION_FALLBACK_NETWORKS_JSON", "{}")
-    PAYPAL_RECEIVER_EMAIL: str = os.getenv("PAYPAL_RECEIVER_EMAIL", "")
-    PLAN_PAYMENT_WHATSAPP: str = os.getenv("PLAN_PAYMENT_WHATSAPP", "")
-    PLAN_PAYMENT_TELEGRAM: str = os.getenv("PLAN_PAYMENT_TELEGRAM", "")
-    PLAN_PAYMENT_EMAIL: str = os.getenv("PLAN_PAYMENT_EMAIL", "")
-    PLAN_PAYMENT_RETURN_URL: str = os.getenv("PLAN_PAYMENT_RETURN_URL", "https://www.magi-stream.online/profile")
-    PLAN_PAYMENT_WEBHOOK_BASE: str = os.getenv("PLAN_PAYMENT_WEBHOOK_BASE", "https://legal-marilin-vianney-001f1b1c.koyeb.app").rstrip("/")
-    PLAN_CRYPTO_ADDRESSES_JSON: str = os.getenv("PLAN_CRYPTO_ADDRESSES_JSON", "{}")
 
 settings = _Settings()

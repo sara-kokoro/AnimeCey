@@ -1,282 +1,263 @@
+"""Plans de l'App : commande (checkout), activation par code (redeem) et webhook de paiement."""
 from __future__ import annotations
-import json, logging, secrets, string
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Any
-import httpx
+
+import hmac
+import json
+import re
+import time
+from collections import defaultdict, deque
+from typing import Deque, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from auth import get_current_user, require_admin
+
+from auth import get_current_user
 from config import settings
 from database import get_db
 from models import User
-from models_payments import PlanOrder, PlanCode
-from services.plan_codes import issue_code, redeem_code
+from models_app import PlanOrder
+from schemas import UserPublic
+from sqlalchemy import select
 
-log = logging.getLogger(__name__)
+from services import moneyfusion, pay_catalog, plan_orders, plans, saspay, tg_http
+
 router = APIRouter()
 
-# Opérateurs proposés par le marchand. Le code réseau SasPay est résolu à partir de /networks/.
-# MoneyFusion est utilisé en secours uniquement pour les réseaux que le marchand y a configurés.
-COUNTRIES: dict[str, dict[str, Any]] = {
- "TG":{"name":"Togo","saspay":["Mixx by Yas","Moov Money"],"mf":[]},
- "BJ":{"name":"Bénin","saspay":["Celtis","MTN","Moov"],"mf":[]},
- "BF":{"name":"Burkina Faso","saspay":["Orange","Moov"],"mf":[]},
- "CI":{"name":"Côte d'Ivoire","saspay":["Orange","MTN","Moov","Wave","Djamo"],"mf":[]},
- "ML":{"name":"Mali","saspay":[],"mf":["Moov","Orange"]},
- "NE":{"name":"Niger","saspay":["Airtel"],"mf":["Zamina","Amana","Moov","Nita"]},
- "CM":{"name":"Cameroun","saspay":["MTN","Orange"],"mf":[]},
- "CG":{"name":"Congo-Brazzaville","saspay":["Airtel","MTN"],"mf":[]},
- "GA":{"name":"Gabon","saspay":["Airtel","Moov"],"mf":[]},
- "GH":{"name":"Ghana","saspay":["Airtel","MTN","Vodafone"],"mf":[]},
- "GN":{"name":"Guinée","saspay":["MTN"],"mf":["Orange","Kulu"]},
- "KE":{"name":"Kenya","saspay":["Airtel","M-Pesa"],"mf":[]},
- "NG":{"name":"Nigeria","saspay":["Tous les banques"],"mf":[]},
- "UG":{"name":"Ouganda","saspay":["Airtel","MTN"],"mf":[]},
- "CD":{"name":"RDC","saspay":["Airtel","Orange","Vodacom"],"mf":[]},
- "SN":{"name":"Sénégal","saspay":["Wave","Orange","Djamo"],"mf":[]},
- "SL":{"name":"Sierra Leone","saspay":["Orange"],"mf":[]},
- "TZ":{"name":"Tanzanie","saspay":["Airtel","Vodacom","Halo Pesa"],"mf":[]},
- "RW":{"name":"Rwanda","saspay":["MTN","Airtel"],"mf":[]},
- "TD":{"name":"Tchad","saspay":[],"mf":["Moov"]},
-}
-CRYPTO = ["BTC","USDT (tous réseaux)","USDT (TON)","USDT (TRC20)","USDT (ERC20)","USDT (BEP20)","USDT (Polygon)","USDT (Avalanche)","USDT (Base)","USDT (Arbitrum)","USDT (Optimism)","USDT (Solana)","USDT (Robinhood)","ETH","GRAM (TON)","BNB","SOLANA","TRON","LTC"]
-MONTHLY = {"pro": Decimal("600"), "mage": Decimal("1200")}
-WORLD = {"pro": Decimal("1"), "mage": Decimal("2")}
+_fails: dict[str, Deque[float]] = defaultdict(deque)  # essais de code ratés : 10 par 10 minutes et par appareil / IP
+_PHONE = re.compile(r"^\+?\d{8,15}$")
 
-def price(plan: str, months: int, currency: str) -> Decimal:
-    if plan not in MONTHLY or months not in (1,3,12): raise HTTPException(422,"Plan ou durée invalide")
-    base = MONTHLY[plan] * months if currency == "XOF" else WORLD[plan] * months
-    if months > 1: base = (base * Decimal("0.83") / (Decimal("10") if currency == "XOF" else Decimal("1"))).quantize(Decimal("1" if currency == "XOF" else "0.01"), rounding=ROUND_HALF_UP) * (Decimal("10") if currency == "XOF" else Decimal("1"))
-    return base
 
-def contact_info():
-    return {"whatsapp":settings.PLAN_PAYMENT_WHATSAPP,"telegram":settings.PLAN_PAYMENT_TELEGRAM,"email":settings.PLAN_PAYMENT_EMAIL}
-
-def saspay_base() -> str:
-    if settings.SASPAY_API_KEY.startswith("sk_test_"):
-        return "https://sandbox-api.saspay.me/api/v1"
-    return settings.SASPAY_BASE_URL
-
-def payment_data(payload):
-    return payload.get("data", payload) if isinstance(payload,dict) else {}
-
-def fallback_networks(country, cfg):
-    try:
-        mapping=json.loads(settings.MONEYFUSION_FALLBACK_NETWORKS_JSON or "{}")
-        configured=mapping.get(country, [])
-        return set(cfg["mf"]) | (set(configured) if isinstance(configured,list) else set())
-    except (ValueError, TypeError): return set(cfg["mf"])
-
-def verified_payment(order, data, provider):
-    if provider=="saspay":
-        if str(data.get("status", "")).upper() != "SUCCESS" or str(data.get("id", "")) != order.provider_payment_id: return False
-        amount=data.get("requested_amount")
-        # Conversion : accepter uniquement les valeurs obtenues chez le prestataire à l'initialisation,
-        # jamais un taux ni un montant fourni par le téléphone ou par le webhook.
-        initialized=payment_data(getattr(order,"provider_payload",None) or {})
-        expected_currency=str(initialized.get("currency") or order.currency).upper()
-        expected_amount=initialized.get("requested_amount") or order.amount
-        if str(data.get("currency", "")).upper()!=expected_currency: return False
-    else:
-        if str(data.get("statut", "")).lower() != "paid" or str(data.get("tokenPay", "")) != order.provider_payment_id: return False
-        amount=data.get("Montant")
-        expected_amount=order.amount
-    try: return Decimal(str(amount)) == Decimal(str(expected_amount))
-    except Exception: return False
-
-def new_ref(): return "MAGI-" + ''.join(secrets.choice(string.ascii_uppercase+string.digits) for _ in range(10))
-
-class CheckoutBody(BaseModel):
+class CheckoutIn(BaseModel):
     plan: str
-    months: int = 1
-    method: str
-    country: str = "TG"
-    currency: str | None = None
-    operator: str | None = None
-    phone: str | None = None
-    crypto: str | None = None
+    months: int
+    method: str = "mobile_money"   # mobile_money | paypal | crypto
+    operator: Optional[str] = Field(None, max_length=24)  # réseau Mobile Money : orange, wave, mtn…
+    country: Optional[str] = Field(None, max_length=2)
+    currency: Optional[str] = Field(None, max_length=3)
+    phone: Optional[str] = Field(None, max_length=24)
 
-class ManualProofBody(BaseModel):
-    reference: str
-    sender_email: str | None = None
-    transaction_reference: str | None = None
-    note: str | None = None
 
-async def saspay_networks(client: httpx.AsyncClient) -> list[dict]:
-    if not settings.SASPAY_API_KEY: return []
-    r=await client.get(saspay_base()+"/networks/",headers={"Authorization":f"Bearer {settings.SASPAY_API_KEY}"},params={"page_size":100})
-    r.raise_for_status(); data=r.json(); return data.get("results", data.get("data", [])) if isinstance(data,dict) else data
+class RedeemIn(BaseModel):
+    code: str = Field(..., min_length=4, max_length=40)
 
-async def saspay_countries(client: httpx.AsyncClient) -> list[dict]:
-    r=await client.get("https://api.saspay.me/api/v1/countries/"); r.raise_for_status(); data=r.json(); return data.get("results",data.get("data",[])) if isinstance(data,dict) else data
 
-def match_network(country: str, operator: str, networks: list[dict], countries: list[dict]) -> str | None:
-    country_ids={str(c.get("id")):str(c.get("iso_code",c.get("code",""))).upper() for c in countries}
-    aliases={"mixx by yas":["mixx","yas","togocel"],"moov money":["moov"],"mtn":["mtn"],"orange":["orange"],"wave":["wave"],"djamo":["djamo"],"airtel":["airtel"],"vodafone":["vodafone","telecel"],"m-pesa":["mpesa","m-pesa"],"mpesa":["mpesa","m-pesa"],"halo pesa":["halo"],"celtis":["celtis","celtiis"],"tous les banques":["bank","bank transfer","bank_transfer","allbanks"]}
-    wanted=aliases.get(operator.lower(),[operator.lower()])
-    for n in networks:
-        iso=country_ids.get(str(n.get("country")),str(n.get("country_code","")).upper())
-        if iso != country: continue
-        name=str(n.get("name","")).lower(); code=str(n.get("code","")).lower()
-        if any(a in name or a in code for a in wanted) and n.get("is_active",True): return str(n.get("code"))
-    return None
+def _ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")) or "?"
 
-async def create_saspay(order: PlanOrder, body: CheckoutBody, user: User) -> dict:
-    async with httpx.AsyncClient(timeout=25) as c:
-        nets=await saspay_networks(c); countries=await saspay_countries(c)
-        code=match_network(body.country.upper(), body.operator or "", nets, countries)
-        if not code: raise RuntimeError("SASPAY_NETWORK_UNAVAILABLE")
-        payload={"amount":str(Decimal(order.amount).quantize(Decimal("0.01"))),"currency":order.currency,"country":body.country.upper(),"network":code,"description":f"MagiStream {order.plan.title()} - {order.months} mois ({order.reference})","customer":{"email":user.email,"first_name":user.username,"last_name":"MagiStream","phone":body.phone or ""}}
-        r=await c.post(saspay_base()+"/payments/softpay/",headers={"Authorization":f"Bearer {settings.SASPAY_API_KEY}","Idempotency-Key":order.reference,"Content-Type":"application/json"},json=payload)
-        data=r.json();
-        if r.status_code >= 400:
-            err=data.get("error",{})
-            msg=str(err.get("message",data) if isinstance(err,dict) else err)
-            if any(x in msg.lower() for x in ("unavailable","not available","unsupported","network","invalid_method")): raise RuntimeError("SASPAY_NETWORK_UNAVAILABLE")
-            raise RuntimeError("SASPAY_ERROR: "+msg[:250])
-        d=data.get("data",data)
-        return {"id":d.get("id"),"url":d.get("checkout_url") or None,"status":d.get("status","PENDING"),"payload":data,"instructions":d.get("instructions", ""),"bank_transfer":d.get("bank_transfer")}
 
-async def create_moneyfusion(order: PlanOrder, user: User, body: CheckoutBody) -> dict:
-    if not settings.MONEYFUSION_API_URL: raise RuntimeError("MONEYFUSION_NOT_CONFIGURED")
-    payload={"totalPrice":int(Decimal(order.amount)),"article":[{"MagiStream - "+order.plan.title():int(Decimal(order.amount))}],"personal_Info":[{"userId":user.id,"orderId":order.id,"reference":order.reference}],"numeroSend":body.phone or "00000000","nomclient":user.username,"return_url":settings.PLAN_PAYMENT_RETURN_URL,"webhook_url":settings.PLAN_PAYMENT_WEBHOOK_BASE+"/api/plans/webhooks/moneyfusion"}
-    async with httpx.AsyncClient(timeout=25) as c:
-        r=await c.post(settings.MONEYFUSION_API_URL,json=payload,headers={"Content-Type":"application/json"}); r.raise_for_status(); data=r.json()
-    if not data.get("statut") or not data.get("token") or not data.get("url"): raise RuntimeError("MONEYFUSION_CREATE_FAILED")
-    return {"id":data["token"],"url":data["url"],"status":"pending","payload":data}
+@router.get("/prices")
+async def prices():
+    """Tous les prix, tels que l'app les affiche (pratique pour vérifier)."""
+    return {
+        "discount_percent": 17,
+        "plans": {
+            p: {
+                "XOF": {str(m): plans.price(p, m, "XOF") for m in plans.MONTHS},
+                "EUR": {str(m): plans.price(p, m, "EUR") for m in plans.MONTHS},
+                "USD": {str(m): plans.price(p, m, "USD") for m in plans.MONTHS},
+            }
+            for p in plans.PAID
+        },
+    }
 
-async def activate_order(db: AsyncSession, order: PlanOrder):
-    order=(await db.execute(select(PlanOrder).where(PlanOrder.id==order.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
-    if order.status == "paid": return
-    await db.execute(select(User.id).where(User.id==order.user_id).with_for_update())
-    user=(await db.execute(select(User).where(User.id==order.user_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
-    if not user: return
-    now=datetime.now(timezone.utc)
-    current=user.plan_expires_at
-    if current and current.tzinfo is None: current=current.replace(tzinfo=timezone.utc)
-    start=current if user.plan in ("pro","mage") and current and current>now else now
-    user.plan=order.plan
-    user.plan_expires_at=start+timedelta(days=30*order.months)
-    order.status="paid"; order.activated_at=now
-    await db.commit()
 
-@router.get("/catalog")
-async def plan_catalog():
-    return {"plans":[{"id":"pro","name":"Pro","monthly":{"XOF":600,"EUR":1,"USD":1}},{"id":"mage","name":"Mage","monthly":{"XOF":1200,"EUR":2,"USD":2}}],"periods":[1,3,12],"discount":0.17,"countries":COUNTRIES,"crypto":CRYPTO,"manual_methods":["paypal","crypto"]}
+@router.get("/payment-options")
+async def payment_options():
+    """Pays et réseaux Mobile Money acceptés, + PayPal et crypto (manuels) proposés partout."""
+    return {
+        "countries": pay_catalog.options(),
+        "manual": {
+            "paypal": {"enabled": bool(settings.PAYPAL_EMAIL or settings.PAYPAL_ME), "email": settings.PAYPAL_EMAIL or None},
+            "crypto": {"enabled": True, "coins": pay_catalog.CRYPTO_COINS, "usdt_networks": pay_catalog.USDT_NETWORKS},
+        },
+        "contact": {
+            "telegram": settings.PAY_CONTACT_TELEGRAM or None,
+            "whatsapp": settings.PAY_CONTACT_WHATSAPP or None,
+            "email": settings.PAY_CONTACT_EMAIL or None,
+        },
+    }
+
 
 @router.post("/checkout")
-async def checkout(body: CheckoutBody, user: User=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
-    country=body.country.upper(); cfg=COUNTRIES.get(country); method=body.method.lower()
-    if body.plan not in MONTHLY or body.months not in (1,3,12): raise HTTPException(422,"Plan ou durée invalide")
-    currency=body.currency or ("XOF" if cfg else "EUR" if country in {"FR","BE","DE","ES","IT","PT","NL","LU","AT","IE","FI","GR"} else "USD")
-    if currency not in ("XOF", "EUR", "USD"): raise HTTPException(422,"Devise non prise en charge pour les plans")
-    if method=="mobile_money" and (not cfg or not (cfg["saspay"] or cfg["mf"])): raise HTTPException(400,"Le paiement mobile n'est pas configuré pour ce pays. Utilise PayPal ou crypto.")
-    if method=="mobile_money" and body.operator not in (cfg["saspay"]+cfg["mf"]): raise HTTPException(422,"Opérateur non configuré pour ce pays")
-    if method=="mobile_money" and currency != "XOF": raise HTTPException(422,"Les paiements Mobile Money sont facturés en XOF et convertis par le prestataire")
-    if method=="mobile_money" and (not body.operator or not body.phone): raise HTTPException(422,"Opérateur et numéro requis")
-    if method not in ("mobile_money","paypal","crypto"): raise HTTPException(422,"Méthode invalide")
-    if method == "crypto" and body.crypto and body.crypto not in CRYPTO: raise HTTPException(422,"Cryptomonnaie ou réseau non pris en charge")
-    amount=price(body.plan,body.months,currency)
-    order=PlanOrder(reference=new_ref(),user_id=user.id,plan=body.plan,months=body.months,amount=str(amount),currency=currency,country=country,method=method,operator=body.operator,phone=body.phone,provider="manual" if method!="mobile_money" else "saspay")
-    db.add(order); await db.commit(); await db.refresh(order)
-    if method=="mobile_money":
-        try:
-            if body.operator in cfg["mf"]:
-                result=await create_moneyfusion(order,user,body); order.provider="moneyfusion"
-            else:
-                if not settings.SASPAY_API_KEY: raise RuntimeError("SASPAY_NOT_CONFIGURED")
-                try: result=await create_saspay(order,body,user)
-                except RuntimeError as exc:
-                    if str(exc)=="SASPAY_NETWORK_UNAVAILABLE" and body.operator in fallback_networks(country, cfg):
-                        result=await create_moneyfusion(order,user,body); order.provider="moneyfusion"
-                    else: raise
-            order.provider_payment_id=result["id"]; order.payment_url=result["url"]; order.provider_payload=result["payload"]; order.status="pending"; await db.commit()
-            return {"reference":order.reference,"status":order.status,"provider":order.provider,"pay_url":order.payment_url,"instructions":result.get("instructions",""),"bank_transfer":result.get("bank_transfer"),"amount":order.amount,"currency":order.currency}
-        except RuntimeError as exc:
-            order.status="failed"; order.provider_payload={"error":str(exc)}; await db.commit()
-            raise HTTPException(503,"Ce réseau est momentanément indisponible. Essaie un autre moyen de paiement.")
-        except Exception as exc:
-            log.warning("Plan payment init failed: %s", type(exc).__name__); order.status="failed"; await db.commit(); raise HTTPException(502,"Impossible de démarrer le paiement mobile.")
-    # Paiement manuel : aucun accès n'est activé avant validation admin.
-    if method=="paypal":
-        order.manual_details={"receiver_email_env":"PAYPAL_RECEIVER_EMAIL","receiver_email":settings.PAYPAL_RECEIVER_EMAIL,"instructions":"Envoie le montant exact via PayPal, puis contacte l'équipe avec la capture et l'adresse email expéditrice."}
+async def checkout(body: CheckoutIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Crée la commande. Le prix est toujours recalculé ici : on ne fait jamais confiance au prix de l'app.
+
+    - mobile_money : pays + réseau + numéro. Paiement automatique (SasPay, sinon MoneyFusion), sinon validation manuelle.
+    - paypal / crypto : paiement manuel. La personne t'écrit avec sa capture ; tu actives dans le bot.
+    """
+    if body.plan not in plans.PAID or body.months not in plans.MONTHS:
+        raise HTTPException(400, "Plan ou durée invalide.")
+    method = body.method if body.method in ("mobile_money", "paypal", "crypto") else "mobile_money"
+    country_code = (body.country or "").upper()
+    operator = (body.operator or "").lower() or None
+    phone = None
+    if method == "mobile_money":
+        currency = "USD" if country_code == "MG" else "XOF"  # Madagascar : transfert international, prix en dollars
+        if country_code == "MG":
+            operator = "manual"
+        if not pay_catalog.country(country_code) or not operator or not pay_catalog.operator_provider(country_code, operator):
+            raise HTTPException(400, "Choisis ton pays et ton réseau Mobile Money.")
+        phone = re.sub(r"[\s().-]", "", body.phone or "")
+        if not _PHONE.match(phone):
+            raise HTTPException(400, "Numéro de téléphone invalide.")
     else:
-        try: addresses=json.loads(settings.PLAN_CRYPTO_ADDRESSES_JSON or "{}")
-        except Exception: addresses={}
-        order.manual_details={"crypto":body.crypto or "A préciser avec l'équipe","addresses":addresses,"instructions":"Contacte l'équipe pour recevoir l'adresse et le réseau exacts. N'envoie jamais de fonds avant confirmation de l'adresse."}
+        cur = (body.currency or "").upper()
+        currency = "USD" if method == "crypto" else (cur if cur in ("EUR", "USD") else "EUR")
+        if body.phone:
+            phone = re.sub(r"[\s().-]", "", body.phone)[:24] or None
+    order = PlanOrder(
+        ref=plans.new_ref(), user_id=user.id, plan=body.plan, months=body.months,
+        amount=plans.price(body.plan, body.months, currency), currency=currency, method=method,
+        country=country_code[:2] or None, operator=operator, phone=phone,
+    )
+    db.add(order)
+    await db.flush()
+    pay_url, message, manual = None, "", method != "mobile_money"
+    if method == "mobile_money":
+        started = await plan_orders.start_mobile_money(order, user, country_code, operator, phone)
+        pay_url, message = started["pay_url"], started["message"]
+        manual = order.provider == "manual"
+    else:
+        order.provider = "manual"
+        pay_url = plan_orders.pay_url(order, user) if method == "paypal" else None
+        message = "Envoie le paiement, puis écris-nous avec une capture d'écran : on active ton plan aussitôt."
     await db.commit()
-    return {"reference":order.reference,"status":"pending_manual","method":method,"amount":order.amount,"currency":currency,"details":order.manual_details,"contact":contact_info()}
+    await db.refresh(order)
+    await plan_orders.notify_new_order(order, user)
+    out = {
+        "ref": order.ref, "amount": order.amount, "currency": order.currency, "pay_url": pay_url,
+        "provider": order.provider, "method": method, "manual": manual, "message": message,
+    }
+    if manual:
+        out["contact"] = {
+            "telegram": settings.PAY_CONTACT_TELEGRAM or None,
+            "whatsapp": settings.PAY_CONTACT_WHATSAPP or None,
+            "email": settings.PAY_CONTACT_EMAIL or None,
+        }
+    if method == "mobile_money" and country_code == "MG":
+        out["pay_to"] = {"country": "CD", "number": settings.MG_PAY_NUMBER or None, "name": settings.MG_PAY_NAME or None, "network": settings.MG_PAY_NETWORK or None}
+    elif method == "mobile_money" and order.provider == "saspay":
+        conv = saspay.local_amount(order.amount, country_code)
+        if conv:
+            out["local_amount"], out["local_currency"] = conv
+    if method == "paypal":
+        out["paypal_email"] = settings.PAYPAL_EMAIL or None
+    if method == "crypto":
+        out["coins"], out["usdt_networks"] = pay_catalog.CRYPTO_COINS, pay_catalog.USDT_NETWORKS
+    return out
 
-@router.post("/manual-proof")
-async def manual_proof(body: ManualProofBody,user:User=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
-    order=(await db.execute(select(PlanOrder).where(PlanOrder.reference==body.reference,PlanOrder.user_id==user.id))).scalar_one_or_none()
-    if not order or order.method not in ("paypal","crypto") or order.status!="pending": raise HTTPException(404,"Commande manuelle introuvable")
-    order.manual_details={**(order.manual_details or {}),"sender_email":body.sender_email,"transaction_reference":body.transaction_reference,"note":body.note,"proof_submitted_at":datetime.now(timezone.utc).isoformat()}
-    await db.commit(); return {"detail":"Informations transmises. Le paiement sera vérifié manuellement.","reference":order.reference}
 
-@router.get("/orders/{reference}")
-async def order_status(reference:str,user:User=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
-    order=(await db.execute(select(PlanOrder).where(PlanOrder.reference==reference,PlanOrder.user_id==user.id))).scalar_one_or_none()
-    if not order: raise HTTPException(404,"Commande introuvable")
-    if order.status=="pending" and order.provider=="saspay" and order.provider_payment_id and settings.SASPAY_API_KEY:
-        try:
-            async with httpx.AsyncClient(timeout=15) as c:
-                r=await c.get(saspay_base()+f"/payments/{order.provider_payment_id}/verify/",headers={"Authorization":f"Bearer {settings.SASPAY_API_KEY}"}); r.raise_for_status(); d=payment_data(r.json())
-            if verified_payment(order,d,"saspay"): await activate_order(db,order)
-            elif str(d.get("status","")).upper() in ("FAILED","CANCELLED","EXPIRED"): order.status="failed"; await db.commit()
-        except Exception: log.warning("SasPay status verification failed for %s",reference)
-    elif order.status=="pending" and order.provider=="moneyfusion" and order.provider_payment_id:
-        try:
-            async with httpx.AsyncClient(timeout=15) as c: r=await c.get("https://pay.moneyfusion.net/paiementNotif/"+order.provider_payment_id); r.raise_for_status(); d=payment_data(r.json())
-            if verified_payment(order,d,"moneyfusion"): await activate_order(db,order)
-            elif str(d.get("statut","")).lower() in ("failure","no paid"): order.status="failed"; await db.commit()
-        except Exception: log.warning("MoneyFusion status verification failed for %s",reference)
-    return {"reference":order.reference,"status":order.status,"plan":order.plan,"months":order.months,"expires_at":(await db.get(User,user.id)).plan_expires_at}
+@router.get("/orders/{ref}")
+async def order_status(ref: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """L'App appelle ceci toutes les quelques secondes après un paiement : dès qu'il est payé, le plan est actif."""
+    order = (await db.execute(select(PlanOrder).where(PlanOrder.ref == ref.upper()))).scalar_one_or_none()
+    if order is None or order.user_id != user.id:
+        raise HTTPException(404, "Commande introuvable.")
+    order = await plan_orders.refresh_status(db, order)
+    await db.refresh(user)
+    return {"ref": order.ref, "status": order.status, "provider": order.provider, "user": UserPublic.model_validate(user)}
 
-@router.post("/webhooks/saspay")
-async def saspay_webhook(request:Request,db:AsyncSession=Depends(get_db)):
-    payload=await request.json(); pid=str(payload.get("payment_id") or payload.get("id") or payload.get("data",{}).get("id") or "")
-    if not pid: return {"ok":True,"ignored":True}
-    order=(await db.execute(select(PlanOrder).where(PlanOrder.provider_payment_id==pid,PlanOrder.provider=="saspay"))).scalar_one_or_none()
-    if not order: return {"ok":True,"ignored":True}
-    # Le webhook n'accorde jamais le plan sur sa seule déclaration : on relit le statut chez SasPay.
-    if not settings.SASPAY_API_KEY: return {"ok":False}
-    async with httpx.AsyncClient(timeout=20) as c:
-        r=await c.get(saspay_base()+f"/payments/{pid}/verify/",headers={"Authorization":f"Bearer {settings.SASPAY_API_KEY}"}); r.raise_for_status(); d=payment_data(r.json())
-    if verified_payment(order,d,"saspay"): await activate_order(db,order)
-    return {"ok":True}
 
-@router.post("/webhooks/moneyfusion")
-async def moneyfusion_webhook(request:Request,db:AsyncSession=Depends(get_db)):
-    payload=await request.json(); token=str(payload.get("tokenPay") or "")
-    order=(await db.execute(select(PlanOrder).where(PlanOrder.provider_payment_id==token,PlanOrder.provider=="moneyfusion"))).scalar_one_or_none()
-    if not order: return {"ok":True,"ignored":True}
-    # Toujours re-vérifier via l'endpoint officiel MoneyFusion avant activation.
-    async with httpx.AsyncClient(timeout=20) as c: r=await c.get("https://pay.moneyfusion.net/paiementNotif/"+token); r.raise_for_status(); d=payment_data(r.json())
-    if verified_payment(order,d,"moneyfusion"): await activate_order(db,order)
-    return {"ok":True}
+async def _settle_from_provider(db: AsyncSession, order: PlanOrder | None):
+    if order is not None:
+        await plan_orders.refresh_status(db, order)  # on redemande toujours le statut au fournisseur : jamais cru sur parole
+    return {"ok": True}
 
-@router.get("/admin/orders")
-async def admin_orders(status:str="pending",_:User=Depends(require_admin),db:AsyncSession=Depends(get_db)):
-    rows=(await db.execute(select(PlanOrder).where(PlanOrder.status==status).order_by(PlanOrder.created_at))).scalars().all()
-    return [{"id":o.id,"reference":o.reference,"user_id":o.user_id,"plan":o.plan,"months":o.months,"amount":o.amount,"currency":o.currency,"method":o.method,"provider":o.provider,"manual_details":o.manual_details,"created_at":o.created_at} for o in rows]
 
-@router.post("/admin/orders/{reference}/approve")
-async def approve_manual(reference:str,_:User=Depends(require_admin),db:AsyncSession=Depends(get_db)):
-    order=(await db.execute(select(PlanOrder).where(PlanOrder.reference==reference).with_for_update())).scalar_one_or_none()
-    if not order or order.method not in ("paypal","crypto") or order.status!="pending": raise HTTPException(404,"Commande manuelle à valider introuvable")
-    code=await issue_code(db,order.plan,order.months,order.id)
-    order.status="code_issued"; await db.commit()
-    return {"detail":"Code généré. À transmettre au client après vérification du paiement.","reference":reference,"code":code.code}
+@router.post("/webhook/moneyfusion")
+async def webhook_moneyfusion(request: Request, db: AsyncSession = Depends(get_db)):
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001
+        data = {}
+    token = str((data or {}).get("tokenPay") or (data or {}).get("token") or "")
+    order = None
+    if token:
+        order = (await db.execute(select(PlanOrder).where(PlanOrder.provider == "moneyfusion", PlanOrder.provider_ref == token))).scalar_one_or_none()
+    return await _settle_from_provider(db, order)
 
-class RedeemBody(BaseModel):
-    code: str = Field(min_length=6,max_length=48)
 
-@router.post("/redeem")
-async def redeem(body:RedeemBody,user:User=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
-    fresh=await redeem_code(db,user,body.code)
-    from schemas import UserPublic
-    return UserPublic.model_validate(fresh)
+@router.post("/webhook/saspay")
+async def webhook_saspay(request: Request, db: AsyncSession = Depends(get_db)):
+    raw = await request.body()
+    if not saspay.valid_signature(request.headers, raw):
+        raise HTTPException(401, "Signature invalide.")
+    try:
+        data = json.loads(raw or b"{}")
+    except ValueError:
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    inner = data.get("data") if isinstance(data.get("data"), dict) else data
+    key = str(inner.get("id") or inner.get("payment_id") or data.get("id") or inner.get("reference") or "")
+    order = None
+    if key:
+        order = (
+            await db.execute(select(PlanOrder).where((PlanOrder.provider_ref == key) | (PlanOrder.ref == key.upper())))
+        ).scalar_one_or_none()
+    return await _settle_from_provider(db, order)
+
+
+@router.post("/redeem", response_model=UserPublic)
+async def redeem(body: RedeemIn, request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Active un code. Renvoie le compte à jour (avec son nouveau plan)."""
+    key = f"{user.id}:{_ip(request)}"
+    now = time.monotonic()
+    q = _fails[key]
+    while q and q[0] < now - 600:
+        q.popleft()
+    if len(q) >= 10:
+        raise HTTPException(429, "Trop d'essais. Réessaie dans quelques minutes.")
+    try:
+        updated = await plan_orders.redeem(db, user, body.code)
+    except ValueError as exc:
+        why = str(exc)
+        if why == "inconnu":
+            q.append(now)
+            raise HTTPException(404, "Ce code n'existe pas. Vérifie les lettres et les chiffres.")
+        if why == "utilisé":
+            q.append(now)
+            raise HTTPException(409, "Ce code a déjà été utilisé.")
+        raise HTTPException(409, "Ton plan est déjà actif sans date de fin : ce code ne peut pas s'y ajouter. Écris à l'équipe.")
+    return UserPublic.model_validate(updated)
+
+
+@router.post("/webhook")
+async def webhook(request: Request, db: AsyncSession = Depends(get_db)):
+    """Appelé par ton service de paiement quand une commande est payée.
+
+    Sécurité : en-tête X-Webhook-Secret (ou ?secret=) égal à PLAN_WEBHOOK_SECRET. Corps JSON : la référence de la commande
+    (« ref », « reference » ou « merchant_reference ») et un statut de réussite (« paid », « success », « completed »…).
+    """
+    secret = settings.PLAN_WEBHOOK_SECRET
+    if not secret:
+        raise HTTPException(503, "Webhook non configuré (PLAN_WEBHOOK_SECRET).")
+    given = request.headers.get("x-webhook-secret") or request.query_params.get("secret") or ""
+    if not hmac.compare_digest(given.encode(), secret.encode()):
+        raise HTTPException(401, "Secret invalide.")
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+    ref = str(data.get("ref") or data.get("reference") or data.get("merchant_reference") or inner.get("ref") or inner.get("reference") or "")
+    state = str(data.get("status") or data.get("state") or inner.get("status") or "").lower()
+    if not ref:
+        raise HTTPException(400, "Référence de commande manquante.")
+    ok_states = {"paid", "success", "succeeded", "successful", "completed", "complete", "approved", "done"}
+    ko_states = {"failed", "failure", "cancelled", "canceled", "expired", "rejected", "declined"}
+    if state in ok_states:
+        order, user, res = await plan_orders.settle(db, ref, paid=True)
+    elif state in ko_states:
+        order, user, res = await plan_orders.settle(db, ref, paid=False)
+    else:
+        return {"ok": True, "ignored": True}
+    if res == "inconnue":
+        raise HTTPException(404, "Commande inconnue.")
+    if res == "ok" and order and user:
+        text, kb = plan_orders.order_card(order, user)
+        await tg_http.notify_admins(text)
+    return {"ok": True, "status": order.status if order else None}

@@ -27,6 +27,7 @@ from bot.handlers.saisons import register as register_saisons
 from bot.handlers.demandes import register as register_demandes
 from bot.handlers.canaux import register as register_canaux
 from bot.handlers.plans import register as register_plans
+from bot.handlers.genres import register as register_genres
 
 
 def register_all(bot):
@@ -53,7 +54,8 @@ def register_all(bot):
     register_saisons(bot)       # /saisons /nomsaison /nomauto : noms des saisons, sagas et films
     register_apikeys(bot)       # /newapi /apis /apilien /apidel : API privée MagiStream
     register_canaux(bot)        # /canaux /addcanal /scancanaux /apicanaux : canaux Telegram lus par l'API (MTProto)
-    register_plans(bot)         # /plans /pendingplans /approveplan /grantplan : plans MagiStream
+    register_plans(bot)         # /code /codes /commandes /planvalider /plan : plans Pro et Mage de l'App
+    register_genres(bot)        # /genres : genres via AniList, MAL (animés) et IMDb (films, séries)
     register_admin(bot)
     register_upload(bot)
     register_callbacks(bot)

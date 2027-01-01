@@ -12,6 +12,7 @@ from auth import (
 )
 from database import get_db
 from models import User
+from services import sessions
 from schemas import (
     ChangePasswordRequest,
     LoginRequest,
@@ -22,6 +23,16 @@ from schemas import (
 )
 
 router = APIRouter()
+
+
+async def _token_for(user: User, request: Request, db: AsyncSession) -> str:
+    """Le jeton de connexion. Depuis l'App (X-Device-Id), l'appareil est enregistré : au-delà de la limite du plan,
+    la session la moins récente est révoquée."""
+    device_id, device_name = sessions.device_from(request)
+    if not device_id:
+        return create_access_token(user.id)
+    session = await sessions.open_session(db, user, device_id, device_name)
+    return create_access_token(user.id, session.id)
 
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
@@ -39,10 +50,7 @@ async def register(body: RegisterRequest, request: Request, db: AsyncSession = D
     db.add(user)
     await db.commit()
     await db.refresh(user)
-    from services.app_sessions import check_device
-    await check_device(db, user, request, login=True)
-    token = create_access_token(user.id)
-    return TokenResponse(access_token=token, user=UserPublic.model_validate(user))
+    return TokenResponse(access_token=await _token_for(user, request, db), user=UserPublic.model_validate(user))
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -51,10 +59,7 @@ async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends
     user = result.scalar_one_or_none()
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect")
-    from services.app_sessions import check_device
-    await check_device(db, user, request, login=True)
-    token = create_access_token(user.id)
-    return TokenResponse(access_token=token, user=UserPublic.model_validate(user))
+    return TokenResponse(access_token=await _token_for(user, request, db), user=UserPublic.model_validate(user))
 
 
 @router.get("/me", response_model=UserPublic)

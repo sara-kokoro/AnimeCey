@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
-from fastapi import Request, UploadFile, File, Form
-from models_ads import AppNotification
-from models import DownloadLog
+from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import require_admin, require_anime_adder
+from models_app import BroadcastImage
 from database import get_db
+from datetime import datetime, timedelta, timezone
+
 from models import (
+    DownloadLog,
     Anime,
     Broadcast,
     BroadcastRead,
@@ -54,10 +56,19 @@ async def stats(admin: User = Depends(require_admin), db: AsyncSession = Depends
     recent = await db.execute(select(Episode).order_by(Episode.created_at.desc()).limit(10))
     recent_uploads = [EpisodeAdmin.model_validate(ep) for ep in recent.scalars().all()]
 
-    day=datetime.now(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
-    downloads_today=(await db.execute(select(func.count()).select_from(DownloadLog).where(DownloadLog.created_at >= day))).scalar() or 0
+    midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    downloads_today = (await db.execute(select(func.count()).select_from(DownloadLog).where(DownloadLog.created_at >= midnight))).scalar() or 0
+
+    async def _paying(plan: str) -> int:
+        q = select(func.count()).select_from(User).where(
+            User.plan == plan, (User.plan_expires_at.is_(None)) | (User.plan_expires_at > datetime.now(timezone.utc))
+        )
+        return (await db.execute(q)).scalar() or 0
+
     return AdminStatsResponse(
         downloads_today=downloads_today,
+        pro_users=await _paying("pro"),
+        mage_users=await _paying("mage"),
         animes_count=animes_count,
         episodes_count=episodes_count,
         users_count=users_count,
@@ -133,8 +144,18 @@ async def admin_update_anime(
 
 
 @router.delete("/animes/{anime_id}", status_code=204)
-async def admin_delete_anime(anime_id: int, admin: User = Depends(require_admin)):
-    raise HTTPException(403, "Suppression disponible uniquement depuis le bot")
+async def admin_delete_anime(
+    anime_id: int,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    raise HTTPException(status_code=410, detail="La suppression d'un contenu se fait uniquement dans le bot.")
+    result = await db.execute(select(Anime).where(Anime.id == anime_id))
+    anime = result.scalar_one_or_none()
+    if not anime:
+        raise HTTPException(status_code=404, detail="Animé introuvable")
+    await db.delete(anime)
+    await db.commit()
 
 
 @router.put("/animes/{anime_id}/featured")
@@ -210,9 +231,20 @@ async def admin_update_episode(
 
 
 @router.delete("/episodes/{episode_id}", status_code=204)
-async def admin_delete_episode(episode_id: int, admin: User = Depends(require_admin)):
-    raise HTTPException(403, "Suppression disponible uniquement depuis le bot")
-
+async def admin_delete_episode(
+    episode_id: int,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    raise HTTPException(status_code=410, detail="La suppression d'un contenu se fait uniquement dans le bot.")
+    result = await db.execute(select(Episode).where(Episode.id == episode_id))
+    ep = result.scalar_one_or_none()
+    if not ep:
+        raise HTTPException(status_code=404, detail="Épisode introuvable")
+    if ep.servcey2_file_code:
+        await byse.delete_file(ep.servcey2_file_code)
+    await db.delete(ep)
+    await db.commit()
 
 
 @router.get("/recent-uploads")
@@ -347,18 +379,10 @@ async def admin_list_broadcasts(
 
 @router.post("/broadcasts", status_code=201)
 async def admin_create_broadcast(
-    request: Request,
     body: BroadcastCreate,
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    if request.headers.get("x-device-id"):
-        if body.image_url: raise HTTPException(422, "Utilise l’envoi de notification avec image temporaire")
-        notice=AppNotification(title=body.title,body=body.content or "",path="/notifications")
-        db.add(notice); await db.commit(); await db.refresh(notice)
-        from services import fcm
-        sent,total=await fcm.send_app_notification(notice.id,notice.title,notice.body,notice.path)
-        return {"id":notice.id,"push_sent":sent,"devices":total}
     broadcast = Broadcast(
         title=body.title,
         content=body.content,
@@ -375,7 +399,78 @@ async def admin_create_broadcast(
     sent = await push_service.broadcast(
         db, broadcast.id, body.target, body.title, body.content
     )
-    return {"id": broadcast.id, "push_sent": sent}
+    app_sent = 0
+    if body.target == "all":  # le broadcast part aussi sur les téléphones (notification de l'App, avec l'image)
+        app_sent = await _app_notification(db, broadcast)
+    return {"id": broadcast.id, "push_sent": sent, "app_sent": app_sent}
+
+
+_IMG_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+
+
+async def _image_bytes(db: AsyncSession, ref: str | None) -> tuple[bytes, str] | None:
+    """L'image d'un broadcast : « upload:<id> » (envoyée par l'admin, gardée quelques jours) ou une adresse http(s)."""
+    if not ref:
+        return None
+    try:
+        if ref.startswith("upload:"):
+            row = await db.get(BroadcastImage, int(ref.split(":", 1)[1]))
+            return (row.data, row.mime) if row else None
+        if ref.startswith(("http://", "https://")):
+            import httpx
+
+            async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
+                r = await c.get(ref)
+            mime = r.headers.get("content-type", "").split(";")[0].strip()
+            if r.is_success and mime in _IMG_TYPES and len(r.content) <= 5_000_000:
+                return r.content, mime
+    except Exception:  # noqa: BLE001 — pas d'image : la notification part quand même
+        return None
+    return None
+
+
+async def _app_notification(db: AsyncSession, broadcast: Broadcast) -> int:
+    import os
+    import re
+
+    from models_ads import AppNotification
+    from services import fcm
+
+    broadcast_ref = broadcast.image_url
+    img = await _image_bytes(db, broadcast_ref)
+    text = re.sub(r"<[^>]+>", " ", broadcast.content or "")
+    text = " ".join(text.split())[:240]
+    n = AppNotification(title=(broadcast.title or "MagiStream")[:120], body=text, image=img[0] if img else None, image_mime=img[1] if img else None, path="/")
+    db.add(n)
+    await db.commit()
+    await db.refresh(n)
+    if img:  # l'image est servie par /api/app-notifications/<id>/image ; le broadcast du site la réutilise
+        broadcast.image_url = f"/api/app-notifications/{n.id}/image"
+        used = (broadcast_ref or "")
+        await db.execute(delete(BroadcastImage).where(BroadcastImage.created_at < datetime.now(timezone.utc) - timedelta(days=3)))
+        if used.startswith("upload:"):  # image temporaire : effacée dès qu'elle a servi
+            await db.execute(delete(BroadcastImage).where(BroadcastImage.id == int(used.split(":", 1)[1])))
+        await db.commit()
+    base = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+    image_url = f"{base}/api/app-notifications/{n.id}/image" if base and img else None
+    sent, _total = await fcm.send_app_notification(n.id, n.title, n.body, n.path, image_url)
+    return sent
+
+
+@router.post("/broadcasts/image")
+async def admin_upload_broadcast_image(file: UploadFile = File(...), admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    """Envoie l'image d'un broadcast (5 Mo max). Mets ensuite « image_url »: « upload:<id> » dans le broadcast. Effacée après 3 jours."""
+    data = await file.read()
+    mime = (file.content_type or "").lower()
+    if mime not in _IMG_TYPES:
+        raise HTTPException(400, "Envoie une image JPG, PNG, WebP ou GIF.")
+    if len(data) > 5_000_000:
+        raise HTTPException(400, "Image trop lourde (5 Mo maximum).")
+    row = BroadcastImage(mime=mime, data=data)
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return {"id": row.id, "image_url": f"upload:{row.id}"}
 
 
 @router.delete("/broadcasts/{broadcast_id}", status_code=204)
@@ -393,29 +488,19 @@ async def admin_delete_broadcast(
     await db.commit()
 
 
-@router.post("/app-broadcast", status_code=201)
-async def app_broadcast(title: str = Form(..., max_length=120), body: str = Form("", max_length=5000), path: str = Form("/notifications", max_length=1000), image: UploadFile | None = File(None), admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    if not path.startswith("/") or path.startswith("//"): raise HTTPException(422,"Page interne requise")
-    raw=None; mime=None
-    if image:
-        raw=await image.read(2_000_001)
-        if len(raw)>2_000_000: raise HTTPException(413,"Image limitée à 2 Mo")
-        from io import BytesIO
-        from PIL import Image as PILImage
-        try:
-            with PILImage.open(BytesIO(raw)) as photo:
-                if photo.format not in ("PNG","JPEG","WEBP"): raise ValueError()
-                photo.verify()
-            mime={"PNG":"image/png","JPEG":"image/jpeg","WEBP":"image/webp"}[photo.format]
-        except Exception: raise HTTPException(422,"Image PNG, JPEG ou WebP valide requise")
-    # Les images expirent après sept jours ; le texte de notification reste accessible.
-    cutoff=datetime.now(timezone.utc)-timedelta(days=7)
-    from sqlalchemy import update
-    await db.execute(update(AppNotification).where(AppNotification.created_at < cutoff).values(image=None,image_mime=None))
-    n=AppNotification(title=title,body=body,path=path,image=raw,image_mime=mime)
-    db.add(n);await db.commit();await db.refresh(n)
-    from config import settings
-    from services import fcm
-    image_url=settings.PLAN_PAYMENT_WEBHOOK_BASE+f"/api/app-notifications/{n.id}/image" if raw else None
-    sent,total=await fcm.send_app_notification(n.id,n.title,n.body,n.path,image_url)
-    return {"id":n.id,"push_sent":sent,"devices":total,"image_expires_days":7}
+# ── Droits de diffusion (enregistrés ; ils ne bloquent pas la lecture) ──────────────────
+class RightsIn(BaseModel):
+    rights: str
+    note: Optional[str] = None
+
+
+@router.put("/rights/{anime_id}")
+async def set_rights(anime_id: int, body: RightsIn, _admin=Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    if body.rights not in ("none", "own", "licensed"):
+        raise HTTPException(400, "Droits : none, own ou licensed.")
+    anime = await db.get(Anime, anime_id)
+    if anime is None:
+        raise HTTPException(404, "Titre introuvable.")
+    anime.rights, anime.rights_note = body.rights, (body.note or None)
+    await db.commit()
+    return {"id": anime.id, "rights": anime.rights, "rights_note": anime.rights_note}

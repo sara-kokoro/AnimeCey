@@ -89,6 +89,11 @@ class Anime(Base):
     poster_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     banner_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     genres: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Source des genres : « anilist », « mal », « imdb » ou « tmdb » (sert à la remise à jour : /genres)
+    genres_src: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Droits de diffusion déclarés depuis l'admin : « none », « own » ou « licensed » (+ une note)
+    rights: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    rights_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     score: Mapped[float] = mapped_column(Float, default=0.0)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tmdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
@@ -182,9 +187,10 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = mapped_column(Enum(UserRole), default=UserRole.user)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    plan: Mapped[str] = mapped_column(String(20), nullable=False, default="free", server_default="free")
-    plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    # Plan de l'application Android : « free », « pro » ou « mage ». Date de fin vide = sans fin (cadeau de l'admin).
+    plan: Mapped[str] = mapped_column(String(8), nullable=False, default="free", server_default="free")
+    plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Watchlist(Base):

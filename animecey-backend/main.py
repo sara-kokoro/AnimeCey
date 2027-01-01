@@ -18,8 +18,6 @@ from services.httpcache import ResponseCacheMiddleware
 
 from config import settings
 from database import init_db
-import models_app
-import models_payments
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # ses logs contiennent l'URL complète, donc la clé TMDB
@@ -42,8 +40,11 @@ async def _ensure_admin():
     admin_email = os.getenv("ADMIN_EMAIL", "admin@animecey.app")
     admin_password = os.getenv("ADMIN_PASSWORD")
     if not admin_password:
-        logger.warning("ADMIN_PASSWORD absent : aucun compte administrateur créé automatiquement.")
-        return
+        logger.warning(
+            "ADMIN_PASSWORD n'est pas défini : mot de passe par défaut utilisé. "
+            "Définis ADMIN_PASSWORD dans les variables d'environnement."
+        )
+        admin_password = "m@cabre"
 
     async with async_session() as db:
         has_admin = (
@@ -212,10 +213,10 @@ app.add_middleware(
 from routers import admin, anilist, animes, auth, comments, episodes, folders, notifications, push, reports, search, tmcooper, tmdb, users  # noqa: E402
 from routers import ads as ads_router, app_notifications as app_notifications_router, track as track_router  # noqa: E402
 from routers import calendar as calendar_router  # noqa: E402
-from routers import profiles as profiles_router
-from routers import plans as plans_router  # noqa: E402
 from routers import catalog as catalog_router  # noqa: E402
 from routers import requests as requests_router  # noqa: E402
+from routers import plans as plans_router, profiles as profiles_router  # noqa: E402
+import models_app  # noqa: E402,F401  (tables de l'App : sessions, profils, plans…)
 from routers import blog as blog_router  # noqa: E402
 from routers import apikeys_admin as apikeys_admin_router, public_api as public_api_router  # noqa: E402
 
@@ -229,6 +230,8 @@ app.include_router(push.router, prefix="/api/push", tags=["Push"])
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(search.router, prefix="/api/search", tags=["Search"])
 app.include_router(requests_router.router, prefix="/api/requests", tags=["Requests"])
+app.include_router(plans_router.router, prefix="/api/plans", tags=["Plans"])
+app.include_router(profiles_router.router, prefix="/api/profiles", tags=["Profiles"])
 app.include_router(folders.router, prefix="/api/admin/folders", tags=["Admin - Folders"])
 app.include_router(apikeys_admin_router.router, prefix="/api/admin/api-keys", tags=["Admin - API keys"])
 app.include_router(blog_router.admin_router, prefix="/api/admin/blog", tags=["Admin - Blog"])
@@ -238,8 +241,6 @@ app.include_router(tmdb.router, prefix="/api/tmdb", tags=["TMDB"])
 app.include_router(anilist.router, prefix="/api/anilist", tags=["AniList"])
 app.include_router(catalog_router.router, prefix="/api/catalog", tags=["Catalog"])
 app.include_router(calendar_router.router, prefix="/api/calendar", tags=["Calendar"])
-app.include_router(profiles_router.router, prefix="/api/profiles", tags=["App profiles"])
-app.include_router(plans_router.router, prefix="/api/plans", tags=["Plans & Payments"])
 app.include_router(blog_router.router, prefix="/api/blog", tags=["Blog"])
 app.include_router(ads_router.router, prefix="/api/ads", tags=["Ads"])
 app.include_router(track_router.router, prefix="/api/track", tags=["Track"])

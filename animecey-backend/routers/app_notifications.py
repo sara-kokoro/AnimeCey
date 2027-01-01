@@ -7,7 +7,6 @@ Sans `after`, seul l'identifiant de la dernière notification est renvoyé : une
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -62,7 +61,7 @@ async def list_new(request: Request, after: Optional[int] = Query(None, ge=0), d
 
 @router.get("/{nid}/image")
 async def image(nid: int, db: AsyncSession = Depends(get_db)):
-    row = (await db.execute(select(AppNotification.image, AppNotification.image_mime).where(AppNotification.id == nid, AppNotification.created_at >= datetime.now(timezone.utc)-timedelta(days=7)))).first()
+    row = (await db.execute(select(AppNotification.image, AppNotification.image_mime).where(AppNotification.id == nid))).first()
     if not row or not row.image:
         raise HTTPException(status_code=404, detail="Image introuvable")
     return Response(content=row.image, media_type=row.image_mime or "image/jpeg", headers={"Cache-Control": "public, max-age=86400"})

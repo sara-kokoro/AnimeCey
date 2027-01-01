@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
 
 
 # ── Generic ────────────────────────────────────────────────────────────
@@ -43,7 +43,8 @@ class UpdateProfileRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    old_password: str
+    # le site envoie « current_password », l'ancienne version « old_password » : les deux sont acceptés
+    old_password: str = Field(..., validation_alias=AliasChoices("old_password", "current_password"))
     new_password: str = Field(..., min_length=4)
 
 
@@ -56,11 +57,21 @@ class UserPublic(BaseModel):
     email: str
     role: str
     avatar_url: Optional[str] = None
+    created_at: datetime
+    # Plan de l'App Android : « free », « pro » ou « mage ». Un plan payant périmé est renvoyé comme « free ».
     plan: str = "free"
     plan_expires_at: Optional[datetime] = None
-    created_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="after")
+    def _plan_still_valid(self):
+        from services.plans import effective_plan
+
+        active = effective_plan(self.plan, self.plan_expires_at)
+        if active != self.plan:
+            self.plan, self.plan_expires_at = active, None
+        return self
 
 
 class UserBrief(BaseModel):
@@ -361,12 +372,14 @@ class PushUnsubscribeRequest(BaseModel):
 
 
 class AdminStatsResponse(BaseModel):
-    downloads_today: int = 0
     animes_count: int
     episodes_count: int
     users_count: int
     comments_count: int
     recent_uploads: List[EpisodeAdmin]
+    downloads_today: int = 0  # depuis minuit UTC
+    pro_users: int = 0
+    mage_users: int = 0
 
 
 class SetFeaturedRequest(BaseModel):

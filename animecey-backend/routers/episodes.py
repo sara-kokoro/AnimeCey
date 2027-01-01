@@ -18,7 +18,7 @@ from config import settings
 from database import get_db
 from models import Anime, DownloadLog, Episode, EpisodeLike, User
 from schemas import EpisodePublic, LikeResponse, StreamResponse
-from services import byse, downloads, images, thumbs
+from services import byse, downloads, images, plans, thumbs
 from services.stream_token import check_token, make_token
 
 logger = logging.getLogger(__name__)
@@ -228,13 +228,18 @@ async def get_episode(episode_id: int, db: AsyncSession = Depends(get_db)):
 
 
 async def _downloads_last_day(db: AsyncSession, user_id: int) -> int:
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    """Téléchargements du jour : le compteur repart à minuit UTC (comme dans l'App)."""
+    since = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     result = await db.execute(
         select(func.count()).select_from(DownloadLog).where(
             DownloadLog.user_id == user_id, DownloadLog.created_at >= since
         )
     )
     return int(result.scalar_one())
+
+
+def _limit_text(limit: int) -> str:
+    return f"Limite atteinte : {limit} téléchargements par jour. Le compteur repart à minuit (UTC)."
 
 
 async def _downloadable(episode_id: int, db: AsyncSession) -> tuple[Episode, Anime]:
@@ -260,14 +265,18 @@ async def download_info(
         raise HTTPException(status_code=404, detail="Épisode introuvable")
     anime = await db.get(Anime, ep.anime_id)
     ok = bool(anime and (settings.DOWNLOADS_FOR_ALL or anime.downloadable) and ep.servcey1_available and ep.servcey1_file_id)
+    lim = plans.user_limits(user) if user else plans.limits_for("free")
+    daily = lim.downloads_per_day  # None = illimité (plan Mage)
     remaining = None
-    if ok and user:
-        remaining = max(0, downloads.DAILY_LIMIT - await _downloads_last_day(db, user.id))
+    if ok and user and daily is not None:
+        remaining = max(0, daily - await _downloads_last_day(db, user.id))
     return {
         "downloadable": ok,
-        "daily_limit": downloads.DAILY_LIMIT,
+        "daily_limit": daily,
         "remaining": remaining,
-        "wait_seconds": downloads.WAIT_SECONDS,
+        "wait_seconds": downloads.WAIT_SECONDS if lim.wait_for_ad else 0,
+        "speed": lim.speed,
+        "plan": plans.user_plan(user) if user else "free",
     }
 
 
@@ -279,15 +288,18 @@ async def download_ticket(
 ):
     """Compte obligatoire. Donne un ticket utilisable après le délai d'attente (pendant lequel s'affiche la pub)."""
     await _downloadable(episode_id, db)
+    lim = plans.user_limits(user)
+    daily = lim.downloads_per_day
     used = await _downloads_last_day(db, user.id)
-    if used >= downloads.DAILY_LIMIT:
-        raise HTTPException(
-            status_code=429, detail=f"Limite atteinte : {downloads.DAILY_LIMIT} téléchargements par 24 h."
-        )
+    if daily is not None and used >= daily:
+        raise HTTPException(status_code=429, detail=_limit_text(daily))
+    wait = downloads.WAIT_SECONDS if lim.wait_for_ad else 0
     return {
-        "ticket": downloads.make_ticket(user.id, episode_id),
-        "wait_seconds": downloads.WAIT_SECONDS,
-        "remaining": downloads.DAILY_LIMIT - used,
+        "ticket": downloads.make_ticket(user.id, episode_id, wait),
+        "wait_seconds": wait,
+        "remaining": None if daily is None else daily - used,
+        "speed": lim.speed,
+        "plan": plans.user_plan(user),
     }
 
 
@@ -307,10 +319,10 @@ async def download_file(
 
     known = (await db.execute(select(DownloadLog.id).where(DownloadLog.jti == t.jti))).first()
     if not known:  # premier appel de ce ticket : on le compte (les reprises ne recomptent pas)
-        if await _downloads_last_day(db, t.user_id) >= downloads.DAILY_LIMIT:
-            raise HTTPException(
-                status_code=429, detail=f"Limite atteinte : {downloads.DAILY_LIMIT} téléchargements par 24 h."
-            )
+        owner = await db.get(User, t.user_id)
+        daily = plans.user_limits(owner).downloads_per_day if owner else downloads.DAILY_LIMIT
+        if daily is not None and await _downloads_last_day(db, t.user_id) >= daily:
+            raise HTTPException(status_code=429, detail=_limit_text(daily))
         db.add(DownloadLog(user_id=t.user_id, episode_id=ep.id, jti=t.jti))
         try:
             await db.commit()
