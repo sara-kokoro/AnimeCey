@@ -1,6 +1,13 @@
 import api from "@/api/axios";
 import type { Anime, Episode } from "@/types";
 
+export interface Provider { name: string; kind: string; logo_url: string | null }
+export interface WhereToWatch { country: string | null; link: string | null; providers: Provider[] }
+export async function fetchWhere(id: number): Promise<WhereToWatch> {
+  const country = /-([A-Z]{2})\b/.exec(navigator.language)?.[1] ?? "FR";
+  return (await api.get(`/animes/${id}/where-to-watch`, { params: { country } })).data;
+}
+
 export interface Release {
   id: number; media: "film" | "serie"; kind: string; title: string; season: number; episode: number;
   episode_title: string | null; overview: string | null; poster_url: string | null; release_date: string; anime_id: number | null;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { Bookmark, Check, Clapperboard, CloudDownload, Heart, Loader2, Play, Share2, Star, X } from "lucide-react";
+import { Bookmark, Check, Clapperboard, CloudDownload, ExternalLink, Heart, Loader2, Play, Share2, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useNavigate, useParams } from "@/lib/router";
 import { fetchAnime, fetchSimilar } from "@/api/animes";
@@ -21,9 +21,10 @@ import { canSelect } from "../lib/downloadRules";
 import type { Language } from "@/types";
 import { Navbar } from "../AppBar";
 import { Fox } from "../art/Mascots";
-import { art, kindOf, openOutside, share, SITE } from "../lib/api";
+import { art, fetchWhere, kindOf, openOutside, share, SITE } from "../lib/api";
 import { Empty, Img, PosterCard, Row, cta } from "../ui";
 
+const KIND: Record<string, string> = { free: "Gratuit", ads: "Gratuit avec pub", flatrate: "Abonnement", rent: "Location", buy: "Achat" };
 type Ref = { anime: { id: number } };
 
 export default function AppDetail() {
@@ -58,21 +59,6 @@ export default function AppDetail() {
   const labels = useQuery({ queryKey: ["season-labels", id], queryFn: () => fetchSeasonLabels(id), enabled: playable });
   const eps = useQuery({ queryKey: ["episodes", id, L, season], queryFn: () => fetchEpisodes(id, L, season), enabled: playable, refetchInterval: preparing ? 6000 : false });
   const episodes = eps.data ?? [];
-  // La saison ou la langue demandées n'existent pas toujours (film rangé en « saison 2 », fichier seulement en VF) :
-  // on prend ce que le serveur possède vraiment, au lieu de laisser un bouton grisé sans explication.
-  useEffect(() => {
-    const nums = labels.data?.map((s) => s.number) ?? [];
-    if (nums.length && !nums.includes(season)) setSeason(nums[0]);
-  }, [labels.data, season]);
-  const [triedLangs, setTriedLangs] = useState<string[]>([]);
-  useEffect(() => setTriedLangs([]), [id]);
-  useEffect(() => {
-    if (!a || eps.isLoading || episodes.length || (a.episodes_count ?? 0) === 0) return;
-    const other = (a.languages_available ?? []).find((l) => l !== L && !triedLangs.includes(l));
-    if (!other) return;
-    setTriedLangs((t) => [...t, L]);
-    setLang(other);
-  }, [a, eps.isLoading, episodes.length, L, triedLangs]);
   // Saison pas encore récupérée : on demande sa préparation, puis la liste se rafraîchit seule.
   useEffect(() => {
     if (!playable || eps.isLoading || episodes.length || !labels.data?.length) {

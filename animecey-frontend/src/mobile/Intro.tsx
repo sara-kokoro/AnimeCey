@@ -12,7 +12,6 @@ const VIDEO_MAX = 20_000;
 export function Intro({ onDone }: { onDone: () => void }) {
   const calm = useReducedMotion();
   const video = calm ? undefined : (artVideo("intro/intro") ?? artVideo("kling_20261229_VIDEO_Create_a_h_5703_0"));
-  const [portrait, setPortrait] = useState(false);
   const [show, setShow] = useState(true);
   useEffect(() => {
     const t = setTimeout(() => setShow(false), calm ? 900 : video ? VIDEO_MAX : TOTAL);
@@ -23,8 +22,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       {show && (
         <motion.div exit={{ opacity: 0, scale: 1.06 }} transition={{ duration: 0.4 }} onClick={() => setShow(false)} className="fixed inset-0 z-[100] bg-background overflow-hidden" role="presentation" data-testid="intro">
           {video ? (
-            <>{!portrait && <video src={video} autoPlay muted playsInline aria-hidden className="absolute inset-0 w-full h-full object-cover scale-150 blur-2xl opacity-60" />}
-            <video src={video} autoPlay muted playsInline onLoadedMetadata={(e) => setPortrait(e.currentTarget.videoHeight >= e.currentTarget.videoWidth)} onEnded={() => setShow(false)} onError={() => setShow(false)} className={`absolute inset-0 w-full h-full ${portrait ? "object-cover" : "object-contain"}`} /><p className="absolute bottom-12 inset-x-5 text-center text-sm font-semibold text-foreground/70">Touche l’écran pour entrer dans ton univers</p></>
+            <><video src={video} autoPlay muted playsInline onEnded={() => setShow(false)} onError={() => setShow(false)} className="absolute inset-0 w-full h-full object-contain" /><p className="absolute bottom-12 inset-x-5 text-center text-sm font-semibold text-foreground/70">Touche l’écran pour entrer dans ton univers</p></>
           ) : (
             <>
           {/* faisceau du projecteur */}
